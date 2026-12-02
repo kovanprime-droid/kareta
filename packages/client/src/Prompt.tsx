@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
 import { ALL_LUGGAGE, cardName, profName, sideName } from './names';
-import { CardLabel, CardSelect, ConfirmButton, PlayerSelect, ProfLabel } from './ui';
+import { CardLabel, CardSelect, ConfirmButton, GameCard, PlayerButtons, PlayerSelect, ProfLabel } from './ui';
 
 type Send = (type: string, payload?: unknown) => void;
 type Ctx = { g: PlayerView; nm: (id: string) => string; act: (a: unknown) => void };
@@ -123,17 +123,13 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
     case 'winnerTake':
       return (
         <div>
-          <p>Багаж проигравшего. Можно забрать один предмет:</p>
-          {(priv.cards as Any[]).map((c) => (
-            <div key={c.uid} className="row">
-              <CardLabel id={c.id} />{' '}
-              {(priv.takeable as string[]).includes(c.uid) ? (
-                <button onClick={() => ctx.act({ type: 'choose', value: c.uid })}>Забрать</button>
-              ) : (
-                <i>(нельзя забрать)</i>
-              )}
-            </div>
-          ))}
+          <p>Багаж проигравшего. Нажмите на карту, чтобы забрать её (бледные забрать нельзя):</p>
+          <div className="cardpick">
+            {(priv.cards as Any[]).map((c) => {
+              const ok = (priv.takeable as string[]).includes(c.uid);
+              return <GameCard key={c.uid} id={c.id} dim={!ok} onClick={ok ? () => ctx.act({ type: 'choose', value: c.uid }) : undefined} />;
+            })}
+          </div>
           <button onClick={() => ctx.act({ type: 'choose', value: null })}>Ничего не брать</button>
         </div>
       );
@@ -207,57 +203,95 @@ function PickOwn({ g, act, uids, text, button }: Ctx & { uids: string[]; text: s
 
 // ---------- Ход ----------
 
+type Mode = null | 'trade' | 'attack' | 'declare' | 'profession' | 'hammer' | 'magister';
+
 function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
   const others = g.players.filter((p) => p.id !== g.you).map((p) => p.id);
   const main: string[] = priv.mainActions ?? [];
   const prof = g.me.profession;
+  const [mode, setMode] = useState<Mode>(null);
+  const back = (
+    <button className="back" onClick={() => setMode(null)}>
+      ← Назад
+    </button>
+  );
+  if (mode === 'trade') return <TradeForm g={g} nm={nm} act={act} others={others} prof={prof} back={back} />;
+  if (mode === 'attack')
+    return (
+      <div>
+        <p className="step">Кого атакуете?</p>
+        <PlayerButtons ids={others} nm={nm} onPick={(t) => act({ type: 'attack', target: t })} />
+        {back}
+      </div>
+    );
+  if (mode === 'declare') return <DeclareForm g={g} nm={nm} act={act} others={others} back={back} />;
+  if (mode === 'profession') return <OwnProfession g={g} nm={nm} act={act} others={others} back={back} />;
+  if (mode === 'hammer') return <HammerForm g={g} act={act} back={back} />;
+  if (mode === 'magister')
+    return (
+      <div>
+        <p className="step">Объявить себя Магистром?</p>
+        <p className="hint">Вскроется карта на столе. Не совпадёт с вашей принадлежностью — ваша организация проиграет.</p>
+        <button className="danger" onClick={() => act({ type: 'magister' })}>
+          Да, объявляю
+        </button>{' '}
+        {back}
+      </div>
+    );
+  const can = (a: string) => main.includes(a);
   return (
     <div>
-      <p>
-        <b>{priv.step === 'end' ? 'Конец хода.' : priv.step === 'start' ? 'Начало хода.' : 'Ваше действие.'}</b>{' '}
-        {main.length > 0 && <>Осталось действий: {priv.actionsLeft}.</>}
-        {priv.attackBlocked && (
-          <> Атака запрещена ({priv.attackBlocked === 'shackles' ? 'Кандалы' : 'Парламентёр'}).</>
-        )}
+      <p className="step">
+        {priv.step === 'end' ? 'Конец хода.' : priv.step === 'start' ? 'Начало хода.' : 'Ваш ход.'}{' '}
+        {main.length > 0 && <span className="hint">Осталось действий: {priv.actionsLeft}.</span>}
       </p>
-      {(priv.canMagister || priv.canPlayProfession) && (
-        <fieldset>
-          <legend>Без траты действия</legend>
-          {priv.canMagister && (
-            <div className="row">
-              <ConfirmButton onConfirm={() => act({ type: 'magister' })}>Объявить себя Магистром</ConfirmButton>
-              <span className="hint"> Вскроется карта на столе. Не совпадёт с вашей принадлежностью — ваша организация проиграет.</span>
-            </div>
-          )}
-          {priv.canPlayProfession && <OwnProfession g={g} nm={nm} act={act} others={others} />}
-        </fieldset>
-      )}
-      {main.length > 0 && (
-        <fieldset>
-          <legend>Действие</legend>
-          {main.includes('pass') && (
-            <div className="row">
-              <button onClick={() => act({ type: 'pass' })}>Пропуск</button>
-            </div>
-          )}
-          {main.includes('trade') && <TradeForm g={g} nm={nm} act={act} others={others} prof={prof} />}
-          {main.includes('attack') && <AttackForm nm={nm} act={act} others={others} />}
-          {main.includes('hammer') && (
-            <HammerForm g={g} act={act} />
-          )}
-          {main.includes('declare') && <DeclareForm g={g} nm={nm} act={act} others={others} />}
-        </fieldset>
-      )}
-      <div className="row">
-        <button className="ok" onClick={() => act({ type: 'endTurn' })}>
-          {main.length > 0 ? 'Закончить ход без действия' : 'Закончить ход'}
+      <div className="actions">
+        <button className="big" disabled={!can('trade')} onClick={() => setMode('trade')}>
+          ⇄ Обмен
         </button>
+        <button
+          className="big"
+          disabled={!can('attack')}
+          onClick={() => setMode('attack')}
+          title={priv.attackBlocked ? `Атака запрещена (${priv.attackBlocked === 'shackles' ? 'Кандалы' : 'Парламентёр'})` : ''}
+        >
+          ⚔ Атака
+        </button>
+        <button className="big" disabled={!can('declare')} onClick={() => setMode('declare')}>
+          ★ Победа
+        </button>
+        <button className="big" disabled={!can('pass')} onClick={() => act({ type: 'pass' })}>
+          ⏭ Пропуск хода
+        </button>
+        <button className="big" disabled={!priv.canPlayProfession} onClick={() => setMode('profession')}>
+          ⚜ Профессия
+        </button>
+      </div>
+      {priv.attackBlocked && (
+        <p className="hint">Атака запрещена: {priv.attackBlocked === 'shackles' ? 'Кандалы' : 'Парламентёр'}.</p>
+      )}
+      {(priv.canMagister || can('hammer')) && (
+        <div className="actions extra">
+          {priv.canMagister && <button onClick={() => setMode('magister')}>👑 Объявить себя Магистром</button>}
+          {can('hammer') && <button onClick={() => setMode('hammer')}>⚒ Молот</button>}
+        </div>
+      )}
+      <div className="row endturn">
+        {main.length === 0 ? (
+          <button className="ok big" onClick={() => act({ type: 'endTurn' })}>
+            Закончить ход
+          </button>
+        ) : (
+          <button className="link" onClick={() => act({ type: 'endTurn' })}>
+            закончить ход без действия
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-function OwnProfession({ g, nm, act, others }: Ctx & { others: string[] }) {
+function OwnProfession({ g, nm, act, others, back }: Ctx & { others: string[]; back: React.ReactNode }) {
   const id = g.me.profession.id;
   const [target, setTarget] = useState<string | null>(null);
   const [kind, setKind] = useState<'affiliation' | 'hand'>('affiliation');
@@ -266,10 +300,15 @@ function OwnProfession({ g, nm, act, others }: Ctx & { others: string[] }) {
   if (needsTarget) params.target = target;
   if (id === 'spy') params.kind = kind;
   return (
-    <div className="row">
-      <ProfLabel id={id} />
-      <div>
-        {needsTarget && <PlayerSelect ids={others} nm={nm} value={target} onChange={setTarget} />}
+    <div>
+      <GameCard id={id} prof />
+      <div className="row">
+        {needsTarget && (
+          <>
+            <p className="step">На кого?</p>
+            <PlayerButtons ids={others} nm={nm} value={target} onPick={setTarget} />
+          </>
+        )}
         {id === 'spy' && (
           <select value={kind} onChange={(e) => setKind(e.target.value as any)}>
             <option value="affiliation">посмотреть принадлежность</option>
@@ -278,13 +317,14 @@ function OwnProfession({ g, nm, act, others }: Ctx & { others: string[] }) {
         )}{' '}
         <button disabled={needsTarget && !target} onClick={() => act({ type: 'playProfession', params })}>
           Сыграть профессию
-        </button>
+        </button>{' '}
+        {back}
       </div>
     </div>
   );
 }
 
-function TradeForm({ g, nm, act, others, prof }: Ctx & { others: string[]; prof: PlayerView['me']['profession'] }) {
+function TradeForm({ g, nm, act, others, prof, back }: Ctx & { others: string[]; prof: PlayerView['me']['profession']; back: React.ReactNode }) {
   const [partner, setPartner] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
   const [named, setNamed] = useState('');
@@ -295,16 +335,22 @@ function TradeForm({ g, nm, act, others, prof }: Ctx & { others: string[]; prof:
   const a: Any = { type: 'trade', partner, uid };
   if (named) a.diplomat = named;
   if (marauder) a.marauder = true;
-  return (
-    <details className="action">
-      <summary>Обмен</summary>
+  if (!partner)
+    return (
       <div>
-        Партнёр: <PlayerSelect ids={others} nm={nm} value={partner} onChange={setPartner} />
+        <p className="step">С кем меняетесь?</p>
+        <PlayerButtons ids={others} nm={nm} onPick={setPartner} />
+        {back}
       </div>
-      <div>Какой предмет предложить:</div>
+    );
+  return (
+    <div>
+      <p className="step">
+        Обмен с <b>{nm(partner)}</b>. Какой предмет предложить?
+      </p>
       <CardSelect uids={uids} idOf={idOfHand(g)} value={uid} onChange={setUid} />
       {canDiplomat && (
-        <div>
+        <div className="row">
           Дипломат (необязательно): назвать предмет{' '}
           <select value={named} onChange={(e) => setNamed(e.target.value)}>
             <option value="">— не играть Дипломата —</option>
@@ -317,56 +363,47 @@ function TradeForm({ g, nm, act, others, prof }: Ctx & { others: string[]; prof:
         </div>
       )}
       {canMarauder && (
-        <label>
+        <label className="row">
           <input type="checkbox" checked={marauder} onChange={(e) => setMarauder(e.target.checked)} /> Сыграть Мародёра (партнёр отдаёт 2 карты)
         </label>
       )}
-      <div>
-        <button disabled={!partner || !uid} onClick={() => act(a)}>
+      <div className="row">
+        <button className="ok" disabled={!uid} onClick={() => act(a)}>
           Предложить обмен
+        </button>{' '}
+        <button className="back" onClick={() => setPartner(null)}>
+          ← Другой игрок
         </button>
       </div>
-    </details>
+    </div>
   );
 }
 
-function AttackForm({ nm, act, others }: Omit<Ctx, 'g'> & { others: string[] }) {
-  const [t, setT] = useState<string | null>(null);
-  return (
-    <details className="action">
-      <summary>Атака</summary>
-      Цель: <PlayerSelect ids={others} nm={nm} value={t} onChange={setT} />{' '}
-      <button disabled={!t} onClick={() => act({ type: 'attack', target: t })}>
-        Атаковать
-      </button>
-    </details>
-  );
-}
-
-function HammerForm({ g, act }: Pick<Ctx, 'g' | 'act'>) {
+function HammerForm({ g, act, back }: Pick<Ctx, 'g' | 'act'> & { back: React.ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
   const uids = g.me.hand.filter((c) => c.id !== 'hammer').map((c) => c.uid);
   return (
-    <details className="action">
-      <summary>Молот</summary>
+    <div>
+      <p className="step">Молот</p>
       <div>Какой свой предмет уничтожить (Молот тоже уйдёт; после этого возможен только пропуск):</div>
       <CardSelect uids={uids} idOf={idOfHand(g)} value={uid} onChange={setUid} />
       <ConfirmButton disabled={!uid} onConfirm={() => act({ type: 'hammer', uid })}>
         Уничтожить
-      </ConfirmButton>
-    </details>
+      </ConfirmButton>{' '}
+      {back}
+    </div>
   );
 }
 
-function DeclareForm({ g, nm, act, others }: Ctx & { others: string[] }) {
+function DeclareForm({ g, nm, act, others, back }: Ctx & { others: string[]; back: React.ReactNode }) {
   const [allies, setAllies] = useState<string[]>([]);
   const [count, setCount] = useState(3);
   const [holders, setHolders] = useState<string[]>([g.you, g.you, g.you]);
   const team = [g.you, ...allies];
   const items = holders.slice(0, count).map((h) => ({ holder: team.includes(h) ? h : g.you }));
   return (
-    <details className="action">
-      <summary>Объявить победу</summary>
+    <div>
+      <p className="step">Объявить победу</p>
       <div className="hint">Если хоть что-то указано неверно, побеждает другая организация.</div>
       <div>Союзники (все, без лишних):</div>
       {others.map((id) => (
@@ -403,8 +440,10 @@ function DeclareForm({ g, nm, act, others }: Ctx & { others: string[] }) {
           </select>
         </div>
       ))}
-      <ConfirmButton onConfirm={() => act({ type: 'declare', allies, items })}>Объявить победу</ConfirmButton>
-    </details>
+      <div className="row">
+        <ConfirmButton onConfirm={() => act({ type: 'declare', allies, items })}>Объявить победу</ConfirmButton> {back}
+      </div>
+    </div>
   );
 }
 
@@ -496,22 +535,19 @@ function TradeResponse({ g, nm, act, priv }: Ctx & { priv: Any }) {
   const from = (g.prompt!.public as Any).from;
   return (
     <div>
+      <p>{nm(from)} предлагает вам:</p>
+      <GameCard id={priv.offered.id} />
       <p>
-        {nm(from)} предлагает вам: <CardLabel id={priv.offered.id} />
+        Чем ответить (выберите {count} {count === 1 ? 'карту' : 'карты'}):
       </p>
-      <p>
-        Чем ответить (нужно {count} {count === 1 ? 'карта' : 'карты'}):
-      </p>
-      <div className="pick">
+      <div className="cardpick">
         {(priv.legal as string[]).map((u) => (
-          <label key={u} className={sel.includes(u) ? 'sel' : ''}>
-            <input
-              type="checkbox"
-              checked={sel.includes(u)}
-              onChange={(e) => setSel(e.target.checked ? [...sel, u].slice(-count) : sel.filter((x) => x !== u))}
-            />
-            <CardLabel id={idOf(u)} />
-          </label>
+          <GameCard
+            key={u}
+            id={idOf(u)}
+            selected={sel.includes(u)}
+            onClick={() => setSel(sel.includes(u) ? sel.filter((x) => x !== u) : [...sel, u].slice(-count))}
+          />
         ))}
       </div>
       <button disabled={sel.length !== count} onClick={() => act({ type: 'respond', uids: sel })}>

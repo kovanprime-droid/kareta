@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
-import { GAME_NAME, cardName, orgName, profName, sideName } from './names';
-import { CardLabel, ProfLabel } from './ui';
+import { GAME_NAME, cardName, orgName, profName, profText } from './names';
+import { CardBack, GameCard } from './ui';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
 
@@ -15,7 +15,6 @@ export function App() {
       <header>
         <h1>{GAME_NAME}</h1>
         {t.code && <span className="hint">стол {t.code}</span>}
-        <span className="hint">черновой интерфейс</span>
       </header>
       {t.status === 'reconnecting' && (
         <div className="error">Связь с сервером прервалась. Возвращаемся за стол… Ваше место ждёт вас 5 минут.</div>
@@ -165,44 +164,115 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   if (!g) return <div className="panel">Вы не участвуете в этой партии.</div>;
   const nm = (id: string) => g.players.find((p) => p.id === id)?.name ?? v.seats.find((s) => s.id === id)?.name ?? id;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : null;
+  // Места по кругу: вы всегда внизу, дальше по порядку мест по часовой стрелке.
+  const n = g.players.length;
+  const myIdx = Math.max(0, g.players.findIndex((p) => p.id === g.you));
+  const angle = new Map(g.players.map((p, i) => [p.id, Math.PI / 2 + (((i - myIdx + n) % n) * 2 * Math.PI) / n]));
+  const conn = new Map(v.seats.map((s) => [s.id, s.connected]));
+  const c = g.combat as any;
+  const role = (id: string): string | null => {
+    if (c) {
+      if (c.attacker === id) return '⚔ атакует';
+      if (c.defender === id) return '🛡 защищается';
+      const sup = c.supporters.find((x: any) => x.p === id && x.side !== 'none');
+      if (sup) return sup.side === 'att' ? '⚔ за атакующего' : '🛡 за защищающегося';
+    }
+    if (g.trade && (g.trade.offerer === id || g.trade.partner === id)) return '⇄ обмен';
+    return null;
+  };
+  const p = g.prompt;
   return (
     <>
-    {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
-    <div className="game">
-      <div className="col">
-        <TableInfo g={g} nm={nm} />
-        <Players g={g} v={v} nm={nm} />
-        <Me g={g} nm={nm} />
-      </div>
-      <div className="col">
-        {g.status === 'finished' ? (
-          <GameOver g={g} v={v} nm={nm} send={send} />
-        ) : (
-          g.prompt && (
-            <div className={'panel prompt' + (g.prompt.mine ? ' mine' : '')}>
-              <div className="prompthead">
-                <b>{describePrompt(g, nm)}</b>
-                {left !== null && <span className={'timer' + (left <= 5 ? ' low' : '')}>⏱ {left} с</span>}
-              </div>
-              {g.prompt.mine ? (
-                <PromptControls key={g.prompt.timerId + g.prompt.kind} g={g} nm={nm} send={send} />
+      {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
+      <div className="board">
+        <div className="tablearea">
+          <div className="felt">
+            {g.players.map((pl) => {
+              const a = angle.get(pl.id)!;
+              return (
+                <Seat
+                  key={pl.id}
+                  pl={pl}
+                  me={pl.id === g.you}
+                  current={pl.id === g.currentPlayer && g.status === 'playing'}
+                  waiting={!!p && p.players.includes(pl.id) && g.status === 'playing'}
+                  offline={conn.get(pl.id) === false}
+                  role={role(pl.id)}
+                  style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}
+                />
+              );
+            })}
+            <div className="center">
+              <TableInfo g={g} nm={nm} />
+              {c && <Combat g={g} nm={nm} angle={angle} />}
+              {g.status === 'finished' ? (
+                <GameOver g={g} v={v} nm={nm} send={send} />
               ) : (
-                <p className="hint">Ждём: {g.prompt.players.map(nm).join(', ')}</p>
+                p && (
+                  <div className={'dialog' + (p.mine ? ' mine' : '')}>
+                    <div className="prompthead">
+                      <b>{describePrompt(g, nm)}</b>
+                      {left !== null && <span className={'timer' + (left <= 5 ? ' low' : '')}>⏱ {left} с</span>}
+                    </div>
+                    {p.mine ? (
+                      <PromptControls key={p.timerId + p.kind} g={g} nm={nm} send={send} />
+                    ) : (
+                      <p className="hint">Ждём: {p.players.map(nm).join(', ')}</p>
+                    )}
+                  </div>
+                )
               )}
             </div>
-          )
-        )}
-        {g.combat && <Combat g={g} nm={nm} />}
-        {g.trade && (
-          <div className="panel">
-            <h3>Обмен</h3>
-            {nm(g.trade.offerer)} → {nm(g.trade.partner)}
           </div>
-        )}
+          <Me g={g} nm={nm} />
+        </div>
         <Log g={g} nm={nm} />
       </div>
-    </div>
     </>
+  );
+}
+
+function Seat({
+  pl,
+  me,
+  current,
+  waiting,
+  offline,
+  role,
+  style,
+}: {
+  pl: PlayerView['players'][number];
+  me: boolean;
+  current: boolean;
+  waiting: boolean;
+  offline: boolean;
+  role: string | null;
+  style: React.CSSProperties;
+}) {
+  const backs = Math.min(pl.handCount, 8);
+  return (
+    <div className={'seat' + (me ? ' me' : '') + (current ? ' current' : '') + (offline ? ' offline' : '')} style={style}>
+      <div className="seatname">
+        {current && '▶ '}
+        {pl.name}
+        {me && ' (вы)'}
+        {pl.isMagister && ' 👑'}
+        {waiting && <span title="Ждём решения"> ⏳</span>}
+      </div>
+      {!me && (
+        <div className="backs" title={`Карт в руке: ${pl.handCount}`}>
+          {Array.from({ length: backs }, (_, i) => (
+            <CardBack key={i} style={{ marginLeft: i ? -26 : 0 }} />
+          ))}
+          <span className="count">{pl.handCount}</span>
+        </div>
+      )}
+      <div className="seatinfo">
+        {pl.profession ? <span className="profbadge" title={profText(pl.profession)}>⚜ {profName(pl.profession)}</span> : !me && <span className="hint">профессия скрыта</span>}
+      </div>
+      {role && <div className="role">{role}</div>}
+      {offline && <div className="off">отключён</div>}
+    </div>
   );
 }
 
@@ -219,47 +289,36 @@ function Waiting({ w, now, nm }: { w: NonNullable<TableView['waiting']>; now: nu
 
 function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   return (
-    <div className="panel">
-      <h3>Стол</h3>
-      <div>
-        Ход №{g.turnNumber}, ходит <b>{nm(g.currentPlayer)}</b>, направление: {g.direction === 1 ? 'по порядку мест ↓' : 'против порядка ↑'}
+    <div className="tableinfo">
+      <div className="decks">
+        <div className="deck" title="Колода багажа">
+          <div className="gcard back sm" />
+          <span>Багаж: {g.deckCount}</span>
+        </div>
+        <div className="deck" title="Колода профессий">
+          <div className="gcard back sm prof" />
+          <span>Профессии: {g.professionDeckCount}</span>
+        </div>
+        <div className="deck" title="Карта принадлежности на столе">
+          {!g.table.hasCard ? (
+            <span className="hint">нет карты принадлежности</span>
+          ) : g.table.revealed ? (
+            <div className="gcard sm cat-victory">
+              <div className="gc-top">
+                <span className="gc-name">{orgName(g.table.org)}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="gcard back sm" />
+          )}
+          <span>Принадлежность</span>
+        </div>
       </div>
-      <div>
-        Колода багажа: {g.deckCount}, колода профессий: {g.professionDeckCount}, предел руки: {g.handLimit}
+      <div className="hint">
+        Ход №{g.turnNumber} · ходит <b>{nm(g.currentPlayer)}</b> · {g.direction === 1 ? 'по часовой ↻' : 'против часовой ↺'} · предел руки {g.handLimit}
+        {g.parliament && ' · ⚑ Парламентёр: атаки запрещены'}
+        {g.compassLocked && ' · Компас заблокирован'}
       </div>
-      <div>
-        Карта принадлежности на столе:{' '}
-        {!g.table.hasCard ? 'нет' : g.table.revealed ? <b>{orgName(g.table.org)}</b> : 'закрыта'}
-      </div>
-      {g.parliament && <div>⚑ Парламентёр: атаки запрещены</div>}
-      {g.compassLocked && <div>Компас заблокирован</div>}
-    </div>
-  );
-}
-
-function Players({ g, v, nm }: { g: PlayerView; v: TableView; nm: (id: string) => string }) {
-  const conn = new Map(v.seats.map((s) => [s.id, s.connected]));
-  return (
-    <div className="panel">
-      <h3>Игроки (по порядку мест)</h3>
-      <table>
-        <tbody>
-          {g.players.map((p) => (
-            <tr key={p.id} className={p.id === g.currentPlayer ? 'current' : ''}>
-              <td>{p.id === g.currentPlayer ? '▶' : ''}</td>
-              <td>
-                <b>{p.name}</b>
-                {p.id === g.you && ' (вы)'}
-                {p.isMagister && ' 👑 Магистр'}
-                {conn.get(p.id) === false && <span className="off"> (отключён)</span>}
-              </td>
-              <td>карт: {p.handCount}</td>
-              <td>{p.profession ? <ProfLabel id={p.profession} text={false} /> : <span className="hint">профессия скрыта</span>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="hint">Карты в руке: {nm(g.you)} видит только свои.</div>
     </div>
   );
 }
@@ -267,62 +326,91 @@ function Players({ g, v, nm }: { g: PlayerView; v: TableView; nm: (id: string) =
 function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   const m = g.me;
   return (
-    <div className="panel me">
-      <h3>Вы</h3>
-      <div>
-        Принадлежность: <b>{orgName(m.affiliation)}</b>
-        {m.isMagister && ' 👑 вы Магистр'}
-      </div>
-      <div>
-        Профессия: <ProfLabel id={m.profession.id} />{' '}
-        <span className="hint">
-          ({m.profession.revealed ? 'открыта' : 'скрыта'}
-          {m.profession.used ? ', уже использована' : ''})
+    <div className="mine-area">
+      <div className="mestatus">
+        <span>
+          Принадлежность: <b>{orgName(m.affiliation)}</b>
         </span>
+        {m.isMagister && <span>👑 вы Магистр</span>}
+        {m.bribe && (
+          <span>Взятка: {m.bribe.role === 'bribed' ? `вас подкупил ${nm(m.bribe.other)}` : `вы подкупили ${nm(m.bribe.other)}`}</span>
+        )}
       </div>
-      {m.bribe && (
-        <div>
-          Взятка: {m.bribe.role === 'bribed' ? `вас подкупил ${nm(m.bribe.other)}` : `вы подкупили ${nm(m.bribe.other)}`}
+      <div className="myhand">
+        <div className="myprof">
+          <GameCard id={m.profession.id} prof dim={m.profession.used} />
+          <div className="hint">
+            {m.profession.revealed ? 'открыта' : 'скрыта'}
+            {m.profession.used ? ', использована' : ''}
+          </div>
         </div>
-      )}
-      <h4>Ваш багаж ({m.hand.length})</h4>
-      <ul className="hand">
-        {m.hand.map((c) => (
-          <li key={c.uid}>
-            <CardLabel id={c.id} />
-          </li>
-        ))}
-      </ul>
+        <div className="handcards">
+          {m.hand.map((c) => (
+            <GameCard key={c.uid} id={c.id} />
+          ))}
+          {m.hand.length === 0 && <span className="hint">У вас нет карт багажа</span>}
+        </div>
+      </div>
     </div>
   );
 }
 
-function Combat({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
+function Combat({ g, nm, angle }: { g: PlayerView; nm: (id: string) => string; angle: Map<string, number> }) {
   const c = g.combat as any;
-  const sideList = (side: string) => c.supporters.filter((s: any) => s.side === side).map((s: any) => nm(s.p));
-  return (
-    <div className="panel combat">
-      <h3>Стычка</h3>
-      <div>
-        ⚔ Атакует: <b>{nm(c.attacker)}</b> {sideList('att').length > 0 && <>+ {sideList('att').join(', ')}</>}
-      </div>
-      <div>
-        🛡 Защищается: <b>{nm(c.defender)}</b> {sideList('def').length > 0 && <>+ {sideList('def').join(', ')}</>}
-      </div>
-      {c.removed.length > 0 && <div>Сняты: {c.removed.map(nm).join(', ')}</div>}
-      {c.played.length > 0 && (
-        <ul>
-          {c.played.map((e: any) => (
-            <li key={e.eid}>
-              {nm(e.owner)}: {cardName(e.id) !== e.id ? cardName(e.id) : profName(e.id)} (за {sideName(e.side)})
-            </li>
+  const side = (sd: 'att' | 'def') => (
+    <div className={'cside ' + sd}>
+      <div className="cside-head">
+        {sd === 'att' ? '⚔ ' : '🛡 '}
+        <b>{nm(sd === 'att' ? c.attacker : c.defender)}</b>
+        {c.supporters
+          .filter((s: any) => s.side === sd)
+          .map((s: any) => (
+            <span key={s.p}> + {nm(s.p)}</span>
           ))}
-        </ul>
-      )}
-      <div>
-        Счёт: атака <b>{c.totals.att}</b> — защита <b>{c.totals.def}</b>
-        {c.forcedWinner && <> · победитель назначен: {nm(c.forcedWinner)}</>}
+        <span className="total">{c.totals[sd]}</span>
       </div>
+      <div className="cplayed">
+        {c.played
+          .filter((e: any) => e.side === sd)
+          .map((e: any) => {
+            const a = angle.get(e.owner) ?? Math.PI / 2;
+            const isItem = cardName(e.id) !== e.id;
+            return (
+              <div key={e.eid} className="flyin" style={{ ['--fx' as any]: `${Math.cos(a) * 320}px`, ['--fy' as any]: `${Math.sin(a) * 220}px` }}>
+                <GameCard id={e.id} prof={!isItem} size="sm" />
+                <div className="owner">{nm(e.owner)}</div>
+              </div>
+            );
+          })}
+      </div>
+    </div>
+  );
+  return (
+    <div className="combat">
+      <div className="combat-title">Стычка</div>
+      <div className="csides">
+        {side('att')}
+        <div className="vs">VS</div>
+        {side('def')}
+      </div>
+      {c.played.some((e: any) => e.side !== 'att' && e.side !== 'def') && (
+        <div className="cplayed">
+          {c.played
+            .filter((e: any) => e.side !== 'att' && e.side !== 'def')
+            .map((e: any) => (
+              <div key={e.eid} className="flyin">
+                <GameCard id={e.id} prof={cardName(e.id) === e.id} size="sm" />
+                <div className="owner">{nm(e.owner)}</div>
+              </div>
+            ))}
+        </div>
+      )}
+      {(c.removed.length > 0 || c.forcedWinner) && (
+        <div className="hint">
+          {c.removed.length > 0 && <>Сняты: {c.removed.map(nm).join(', ')}. </>}
+          {c.forcedWinner && <>Победитель назначен: {nm(c.forcedWinner)}.</>}
+        </div>
+      )}
     </div>
   );
 }
@@ -333,7 +421,7 @@ function Log({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
     ...g.privateLog.map((e) => ({ e, mine: true })),
   ].sort((a, b) => b.e.n - a.e.n);
   return (
-    <div className="panel log">
+    <div className="sidelog">
       <h3>Журнал</h3>
       <div className="hint">Жёлтым — то, что видите только вы.</div>
       <ul>
@@ -351,7 +439,7 @@ function GameOver({ g, v, nm, send }: { g: PlayerView; v: TableView; nm: (id: st
   const r = g.result!;
   const isHost = v.host === v.you;
   return (
-    <div className="panel prompt mine">
+    <div className="dialog mine">
       <h2>Партия окончена</h2>
       <p>
         {r.winner ? (

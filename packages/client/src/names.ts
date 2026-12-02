@@ -9,3 +9,4 @@ export const profText = (id: string) => String(PROFESSIONS.find((p) => p.id === 
 export const sideName = (s: string) => (s === 'att' ? 'атакующего' : s === 'def' ? 'защищающегося' : 'не участвует');
 export const ALL_LUGGAGE = LUGGAGE.map((c) => c.id);
 export const GAME_NAME = NAMES.game;
+export const cardCategory = (id: string) => String(LUGGAGE.find((c) => c.id === id)?.category ?? 'other');

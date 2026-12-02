@@ -1,5 +1,60 @@
 import { useState } from 'react';
-import { cardName, cardText, profName, profText } from './names';
+import { cardCategory, cardName, cardText, profName, profText } from './names';
+
+const CAT_ICON: Record<string, string> = {
+  combat: '⚔',
+  trade: '⇄',
+  negative: '☠',
+  victory: '★',
+  reaction: '✦',
+  other: '⚒',
+  prof: '⚜',
+};
+
+/** Карта «как карта»: рамка, значок, название, текст. Свои рисунки — потом. */
+export function GameCard({
+  id,
+  prof = false,
+  size = 'md',
+  selected,
+  dim,
+  onClick,
+  style,
+  className = '',
+}: {
+  id: string;
+  prof?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+  selected?: boolean;
+  dim?: boolean;
+  onClick?: () => void;
+  style?: React.CSSProperties;
+  className?: string;
+}) {
+  const cat = prof ? 'prof' : cardCategory(id);
+  const name = prof ? profName(id) : cardName(id);
+  const text = prof ? profText(id) : cardText(id);
+  return (
+    <div
+      className={`gcard ${size} cat-${cat}${selected ? ' sel' : ''}${dim ? ' dim' : ''}${onClick ? ' clickable' : ''} ${className}`}
+      title={`${name}${text ? '\n\n' + text : ''}`}
+      onClick={onClick}
+      style={style}
+    >
+      <div className="gc-top">
+        <span className="gc-icon">{CAT_ICON[cat] ?? '•'}</span>
+        <span className="gc-name">{name}</span>
+      </div>
+      {size !== 'sm' && text && <div className="gc-text">{text}</div>}
+    </div>
+  );
+}
+
+/** Рубашка карты (чужая рука). */
+export function CardBack({ style }: { style?: React.CSSProperties }) {
+  return <div className="gcard back sm" style={style} />;
+}
+
 
 export function CardLabel({ id, text = true }: { id: string; text?: boolean }) {
   return (
@@ -27,12 +82,22 @@ export function CardSelect(props: {
   onChange: (uid: string) => void;
 }) {
   return (
-    <div className="pick">
+    <div className="cardpick">
       {props.uids.map((u) => (
-        <label key={u} className={props.value === u ? 'sel' : ''}>
-          <input type="radio" checked={props.value === u} onChange={() => props.onChange(u)} />
-          <CardLabel id={props.idOf(u)} />
-        </label>
+        <GameCard key={u} id={props.idOf(u)} selected={props.value === u} onClick={() => props.onChange(u)} />
+      ))}
+    </div>
+  );
+}
+
+/** Выбор игрока кнопками с никами. */
+export function PlayerButtons(props: { ids: string[]; nm: (id: string) => string; value?: string | null; onPick: (id: string) => void }) {
+  return (
+    <div className="playerpick">
+      {props.ids.map((id) => (
+        <button key={id} className={props.value === id ? 'sel' : ''} onClick={() => props.onPick(id)}>
+          {props.nm(id)}
+        </button>
       ))}
     </div>
   );
