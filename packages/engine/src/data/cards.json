@@ -1,0 +1,614 @@
+{
+  "_note": "Рабочие данные этапа 0. Организация A = Орден (Ключи), организация B = Братство (Кубки). Отображаемые названия заменяются перед релизом.",
+  "factions": [
+    {
+      "id": "A",
+      "workingName": "Организация А",
+      "legacyName": "Орден Открытых секретов"
+    },
+    {
+      "id": "B",
+      "workingName": "Организация Б",
+      "legacyName": "Братство Правдивой лжи"
+    }
+  ],
+  "affiliationCards": {
+    "A": 4,
+    "B": 4,
+    "guest": "не используется"
+  },
+  "characters": {
+    "count": 21,
+    "note": "двусторонние: меч / щит, по 1 очку; свойств нет"
+  },
+  "professions": [
+    {
+      "id": "grand_master",
+      "name": "Великий мастер",
+      "timing": "combat",
+      "oncePerGame": false,
+      "combatRole": "defender",
+      "bonus": 1,
+      "text": "Вы можете добавить +1 к своему результату в стычке, если вы защищающийся.",
+      "text_en": "You may add +1 to your result in a struggle if you are a defender.",
+      "comment": "Это свойство можно использовать даже тогда, когда остальные игроки уже объявили о своей поддержке и использовали свои предметы и профессии."
+    },
+    {
+      "id": "doctor",
+      "name": "Врач",
+      "timing": "combat_after_result",
+      "oncePerGame": true,
+      "usableWithoutJoining": true,
+      "text": "Только один раз за игру вы можете предотвратить последствия стычки сразу после ее окончания. Вы можете применить свойство Врача даже, если не вступали в стычку.",
+      "text_en": "You may prevent the effects of a struggle immediately after the struggle only once per game. You may use the Doctor even if you haven't participated in the struggle.",
+      "comment": "Врачу не обязательно самому участвовать в стычке. Если использовалось свойство врача, победитель стычки не получает информации о проигравшем и не смотрит его багаж. Ход активного игрока заканчивается сразу же.\nЕсли эффект Врача не был отменён Ромом, стычка окончена, и никакая другая карта не может этого изменить. Иначе говоря, Врач самое последнее слово в любой стычке."
+    },
+    {
+      "id": "hypnotist",
+      "name": "Гипнотизер",
+      "timing": "combat",
+      "oncePerGame": false,
+      "combatRole": "attacker",
+      "perCombatLimit": 1,
+      "text": "Если вы атакующий, то вы можете убедить другого игрока воздержаться от поддержки какой-либо из сторон, даже если этот игрок уже объявил, что кого-то поддерживает. Этот игрок не может использовать свои предметы или профессию.",
+      "text_en": "If you are an attacker, you may convince another player to withdraw their support for either party, even after he/she has already announced his/her support. The player who withdrew his/her support can't use their objects or occupation.",
+      "comment": "Это свойство не работает, если вы защищающийся или поддерживающий."
+    },
+    {
+      "id": "thug",
+      "name": "Головорез",
+      "timing": "combat",
+      "oncePerGame": false,
+      "combatRole": "attacker",
+      "bonus": 1,
+      "text": "Вы можете прибавить +1 к своему результату в стычке, если вы атакующий.",
+      "text_en": "You may add +1 to your result in a struggle if you are an attacker.",
+      "comment": "Это свойство не работает, если вы защищающийся или поддерживающий."
+    },
+    {
+      "id": "duelist",
+      "name": "Дуэлянт",
+      "timing": "combat",
+      "oncePerGame": true,
+      "combatRole": "attacker_or_defender",
+      "bonus": 1,
+      "text": "Только один раз за игру вы в качестве атакующего или защищающегося можете объявить, что никто не может поддерживать ни вас, ни противника. В стычке добавьте +1 к своему результату.",
+      "text_en": "Once per game, you, being either an attacker or a defender, may announce that nobody can support either party . During the struggle, you may add +1 to your result.",
+      "comment": "Это свойство можно использовать даже тогда, когда остальные игроки уже объявили о своей поддержке и использовали свои предметы и профессии.\nЕсли один из участников стычки был подкуплен Взяткой, и он успел вступить в стычку до применения эффекта Дуэлянта, он выходит из боя, однако считается, что он выполнил свои обязательства, поддержал подкупившего его игрока и более не является подкупленным."
+    },
+    {
+      "id": "poison_mixer",
+      "name": "Знаток ядов",
+      "timing": "combat",
+      "oncePerGame": true,
+      "combatRole": "not_main",
+      "usableWithoutJoining": true,
+      "text": "Только один раз за игру вы можете назначить победителя в стычке, но только если вы не атакующий и не защищающийся.\nВы можете применить свойство Знатока ядов даже, если не вступали в стычку.",
+      "text_en": "Once per game, you may appoint the winner of a struggle, unless you are an attacker or a defender in this struggle. You may use the Poison Mixer even if you have not joined the struggle.",
+      "comment": "Знатоку ядов не обязательно самому участвовать в стычке. Это свойство можно использовать даже тогда, когда остальные игроки уже объявили о своей поддержке и использовали свои предметы и профессии.\nЗнаток ядов может быть применён в том числе после использования Кольца с Ядом."
+    },
+    {
+      "id": "illusionist",
+      "name": "Иллюзионист",
+      "timing": "combat",
+      "oncePerGame": true,
+      "text": "Только раз за игру в бою вы можете отменить действие всех усиливающих предметов багажа, сыгранных на текущий момент. \nЭти предметы возвращаются на руку своим владельцам и больше не могут быть сыграны в этом бою. Не действует на Сети, Ром, Кольцо с ядом.",
+      "text_en": "Once per game, you may cancel the effect of all objects in a struggle played before the Illusionist. The Illusionist doesn't affect the Net, the Rum or the Poison Ring.",
+      "comment": "Иллюзионист отменят действие всех сыгранных предметов, включая те, что использовали союзники. Предметы, которые не были сыграны до применения профессии, могут быть использованы в данной стычке."
+    },
+    {
+      "id": "leader",
+      "name": "Предводитель",
+      "timing": "combat",
+      "oncePerGame": false,
+      "combatRole": "attacker",
+      "perCombatLimit": 1,
+      "text": "Если вы атакующий, и при подсчете результата сражения перевес на стороне противника, вы можете убедить одного персонажа поддержки перейти на вашу сторону.",
+      "text_en": "If you are an attacker, and your result is less than that of your enemy, you may convince one supporting player to switch to your side.",
+      "comment": "Это свойство не работает, если вы защищающийся или поддерживающий.\nВ любой момент стычки, когда перевес в силе будет на стороне защиты, вы можете использовать свою профессию и перевернуть аватарку любого из игроков поддержки противника с защиты на атаку. Если этот игрок успел сыграть Хлыст или Телохранителя, сыгранная карта возвращается ему в руку и не считается сыгранной. Он заново решает, какие карты использовать в этой стычке. \nСвойство применяется один раз за стычку."
+    },
+    {
+      "id": "priest",
+      "name": "Священник",
+      "timing": "combat_support_choice",
+      "oncePerGame": true,
+      "text": "Только один раз за игру вы можете отменить стычку, объявив об этом вместо того, чтобы вступить в бой в свою очередь. Если у атакующего на руках как минимум два предмета, то он обязан отдать один предмет по своему выбору вам. Ход атакующего на этом заканчивается.",
+      "text_en": "Once per game, you may stop the struggle from happening instead of joining it. If an attacker owns at least two objects, he/she must give up one object of his own choice for your benefit. At this, an attacker's turn ends.",
+      "comment": "Когда подойдёт ваша очередь вступить в бой, предъявите свою профессию вместо этого. Выбор предмета для передачи вам делает сам атакующий."
+    },
+    {
+      "id": "insurer",
+      "name": "Страховщик",
+      "timing": "combat_after_winner",
+      "oncePerGame": false,
+      "text": "Проиграв в стычке, возьмите карту из колоды багажа, если возможно. Свойство применяется после того, как другой игрок воспользовался своим правом победителя.",
+      "text_en": "If you lose the stuggle, draw a card from the Luggage deck if it is possible. The Insurer is applied after the winner  has exercised his/her winning rights",
+      "comment": "Вы можете применять это свойство всякий раз, когда проигрываете стычку. Не важно, что выбрал победитель: посмотреть ваши профессию и принадлежность или забрать карту багажа - профессия работает в обоих случаях. \nЕсли победитель решил ограбить вас, вы получите новую карту после того, как он это сделает. Даже если победитель решит не забирать у вас ни одной карты, вы можете использовать свойство Страховщика"
+    },
+    {
+      "id": "bodyguard",
+      "name": "Телохранитель",
+      "timing": "combat",
+      "oncePerGame": false,
+      "combatRole": "supporter",
+      "bonus": 1,
+      "text": "Когда вы поддерживаете игрока в стычке, этот игрок может добавить +1 к своему результату.",
+      "text_en": "When you support someone in a struggle, they may add +1 to their result.",
+      "comment": "Это свойство не работает, если вы сами атакующий или защищающийся; только если вы поддерживаете другого игрока."
+    },
+    {
+      "id": "diplomat",
+      "name": "Дипломат",
+      "timing": "own_turn_trade",
+      "oncePerGame": true,
+      "text": "Только раз за игру в свой ход вы можете принудить игрока к обмену предметом, который вы назовёте. Игрок не может отказаться от обмена, если у него есть названный предмет. Если у игрока не оказалось названного предмета, действуют обычные правила обмена.",
+      "text_en": "Once per game, on your turn, you may demand that another player trade a certain object of your choice. Your turn ends if the player does not have the object.",
+      "comment": "Игрок не может отказать Дипломату в обмене, если у него есть названная карта. Если игрок утверждает, что названного предмета у него нет, он должен показать свои карты предметов Дипломату."
+    },
+    {
+      "id": "marauder",
+      "name": "Мародер",
+      "timing": "own_turn_trade",
+      "oncePerGame": true,
+      "text": "Только раз за игру в свой ход вы можете потребовать от партнёра по обмену две карты вместо одной. Игрок принимает обмен по обычным правилам.",
+      "text_en": "Once per game, on your turn, you may demand that another player trade two of his objects for one of yours. The player may reject the trade-in as per the general rules.",
+      "comment": "Игрок может отказаться от обмена Мародёра, если предложенная карта не обязательна к обмену. Обменные свойства всех трёх карт, участвовавших в обмене, могут быть сыграны.\nЕсли Мародёр предложил к обмену Зеркало, он может воспользоваться обменными свойствами обеих карт, полученных от другого игрока в любом порядке.\nЕсли Мародёр предложил к обмену Разбитое зеркало, обменные свойства обеих карт, полученных от другого игрока, не могут быть сыграны."
+    },
+    {
+      "id": "reseller",
+      "name": "Перекупщик",
+      "timing": "others_trade_window",
+      "oncePerGame": true,
+      "text": "Только раз за игру вы можете вмешаться в чужой обмен. Заберите обе карты, участвовавшие в обмене. Добавьте к ним свою. Затем отдайте любые две игрокам, участвовавшим в обмене, и одну заберите себе. Ни одна карта не должна вернуться к своему владельцу. Обменные свойства всех трёх карт могут быть сыграны.",
+      "text_en": "Once per game, you may interfere with the other players' trade-in. Take both trade-in objects and add your own object to them. Then return two objects of your choice to the players and keep one object to yourself. No one object must return to its owner. The trade-in effects of all three objects may be performed.",
+      "comment": "Перекупщик может быть сыгран только после того, как игрок ответит на обмен, но до того, как начнут играться обменные свойства предметов. Это свойство, фактически, позволяет совершить обмен между тремя игроками сразу.\nЕсли Перекупщик вмешивается в обмен с участием Мародёра, он может оставить себе обе карты, отданные Мародёру, не разделяя их."
+    },
+    {
+      "id": "scientist",
+      "name": "Учёный",
+      "timing": "others_trade_window",
+      "oncePerGame": true,
+      "text": "Только раз за игру вмешайтесь в чужой обмен. Посмотрите обе карты и выполните обменные свойства одной из них вместо её владельца, если это возможно, или запретите использование обменного свойства выбранной карты",
+      "text_en": "Once per game, you may interfere with the other players' trade-in. Look at both trade-in objects and perform the trade-in effect of one of them, as if you traded this object, if it is possible, or ban the trade-in effect of the chosen object.",
+      "comment": "Учёный может быть сыгран только после того, как игрок ответит на обмен, но до того, как начнут играться обменные свойства предметов. Вы можете считать, что именно вы обмениваете карту, которую выбрали. Таким образом вы можете по обычным правилам применить обменное свойство данной карты или решить не использовать её обменное свойство. \n\n!!!Например, Игрок 1 и Игрок 2 своершили обмен. Вы вмешиваетесь в этот обмен с помощью Учёного. Вы видите, что Игрок 1 отдал Игроку 2 Талмуд. Если вы решаете использовать свойство Талмуда, считайте, что это вы отдали его Игроку 2. Таким образом, вы обменяетесь профессиями с Игроком 2\n\nЕсли Учёный вмешивается в обмен, с участием Мародёра, он может применить своё свойство на обе карты, отданные Мародёру, если возможно.\nУчёный может вмешаться в обмен, в который уже вмешался Перекупщик. Тогда Учёный может посмотреть все 3 карты, участвующие в обмене, и применить своё свойство к любой из них"
+    },
+    {
+      "id": "unemployed",
+      "name": "Безработный",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только раз за игру в свой ход посмотрите 3 верхние карты в колоде профессий, оставьте себе одну из них, а остальные карты и Безработного уберите под низ колоды профессий.",
+      "text_en": "Once per game, on your turn, you may take 3 cards from the top of the Occupation deck, choose one of them and return the rest cards and the Unemployed under the Occupation deck",
+      "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию."
+    },
+    {
+      "id": "bureaucrat",
+      "name": "Бюрократ",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только раз за игру в свой ход вы можете принудить другого игрока сменить профессию.",
+      "text_en": "Once per game, on your turn, you may force another player to change their occupation.",
+      "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию. Бюрократ не может принудить к смене профессии самого себя."
+    },
+    {
+      "id": "thief",
+      "name": "Вор",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только раз за игру в свой ход вы можете в закрытую украсть у другого персонажа один предмет багажа.",
+      "text_en": "Once per game, on your turn, you may steal one random object face-down from another player.",
+      "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию.\nУкрав у другого игрока Взятку, Вор обязан оставить её себе и считать себя подкупленным."
+    },
+    {
+      "id": "parliamentarian",
+      "name": "Парламентёр",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только раз за игру в начале или конце своего хода вы можете запретить всем игрокам объявлять атаку до начала или конца вашего следующего хода соответственно.",
+      "text_en": "Once per game, at the beginning or at the end of your turn, you may forbid all players to attack each other until the beginning or the end of your next turn, respectively.",
+      "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию.\nЕсли вы сменили профессию Парламентёра после её применения, но до наступления вашего следующего хода, эффект Парламентёра всё равно продолжит действовать. \nПарламентёр действует не один круг, а до наступления начала/конца хода игрока, сыгравшего профессию. Таким образом, эффект Парламентёра может быть продлён или сокращён Компасом"
+    },
+    {
+      "id": "clairvoyant",
+      "name": "Провидец",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только один раз за игру вы можете во время своего хода посмотреть колоду предметов и вытащить из нее две любых карты. После этого перетасуйте колоду, а затем положите на нее лицом вниз два вытащенных предмета в любом порядке.",
+      "text_en": "Once per game, on your turn, you may look through the deck of objects and pick up two of them. Afterwards, shuffle the deck and put the chosen objects in any order face-down on top of the deck.",
+      "comment": "Это свойство можно использовать в любой момент своего хода, желательно ранее, чем разойдется колода предметов. Профессия провидца отлично срабатывает с предметом Сумка, т.к. это отличный шанс вытащить из колоды необходимый предмет."
+    },
+    {
+      "id": "revolutionary",
+      "name": "Революционер",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только раз за игру все игроки, включая Вас, отдают Вам по одному предмету на их выбор. Перераспределите полученные предметы между игроками. Предметы можно вернуть прежним владельцам. Если Вы получили Взятку, Вы должны оставить её себе и считать себя подкупленным.",
+      "text_en": "Once per game, on your turn, you may demand that all players give you an object of their choice. Then add the object you own and redistribute all the received objects between the players.\nIf you received the Bribe, you have to keep it and consider yourself bribed.",
+      "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию.\nПолучив от одного из игроков Взятку, Революционер обязан оставить её себе и считать себя подкупленым."
+    },
+    {
+      "id": "strategist",
+      "name": "Стратег",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только раз за игру в свой ход, вы можете обменяться принадлежностями с другим игроком.",
+      "text_en": "Once per game, on your turn, you may exchange your association with another player.",
+      "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию."
+    },
+    {
+      "id": "philosopher",
+      "name": "Философ",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "neverFaceDownAgain": true,
+      "removedInsteadOfReturn": true,
+      "text": "Всё в этой жизни бренно. Перемешайте карты принадлежностей игроков и разберите их по новой. После применения Философ всегда остаётся открытым. Если вы должны вернуть Философа в колоду профессий, уберите его из игры вметсо этого",
+      "text_en": "Everything in this life is perishable. Once per game, on your turn, shuffle the association cards of all players and deal them again. You can't put the Philosopher face-down in any way. Remove the Philosopher from the game instead of returning it to the occupation deck.",
+      "comment": "- Принадлежности разбираются взакрытую. Профессия Философ не может закрыться повторно. Если сыграл Талмуд, обменяйте профессии, но оставьте использованного Философа открытым. \n- Если сыграла Куртка или Чётки, положите использованного Философа отдельно от колоды Профессий.\n- Эффект Философа может быть применён более одного раза за партию с помощью Подражателя"
+    },
+    {
+      "id": "spy",
+      "name": "Шпион",
+      "timing": "own_turn_start_or_end",
+      "oncePerGame": true,
+      "text": "Только раз за игру в свой ход вы можете без боя посмотреть у другого персонажа его принадлежность или багаж.",
+      "text_en": "Once per game, on your turn, you may look at another player's association or objects without a struggle.",
+      "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию."
+    }
+  ],
+  "luggage": [
+    {
+      "id": "dagger",
+      "name": "Кинжал",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "attacker",
+      "bonus": 1,
+      "booster": true,
+      "text": "Вы можете добавить +1 к результату в стычке, если вы атакующий.",
+      "text_en": "You may add +1 to your result in a struggle if you are an attacker.",
+      "comment": "Предмет не работает, если вы защищающийся или поддерживающий."
+    },
+    {
+      "id": "gloves",
+      "name": "Перчатки",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "defender",
+      "bonus": 1,
+      "booster": true,
+      "text": "Вы можете добавить +1 к своему результату в стычке, если вы защищающийся.",
+      "text_en": "You may add +1 to your result in a struggle if you are a defender.",
+      "comment": "Предмет не работает, если вы атакующий или поддерживающий."
+    },
+    {
+      "id": "throwing_knives",
+      "name": "Метательные ножи",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "supporter_of_attacker",
+      "bonus": 1,
+      "booster": true,
+      "text": "Если вы поддерживаете атакующего, он может прибавить +1 к результату стычки.",
+      "text_en": "If you are supporting an attacker in a struggle, he may add +1 to his result.",
+      "comment": "Предмет не работает, если вы атакующий или защищающийся."
+    },
+    {
+      "id": "whip",
+      "name": "Хлыст",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "supporter_of_defender",
+      "bonus": 1,
+      "booster": true,
+      "text": "Если вы поддерживаете защищающегося, то он может прибавить +1 к своему результату в стычке.",
+      "text_en": "If you are supporting a defender in a struggle, he may add +1 to his result.",
+      "comment": "Предмет не работает, если вы атакующий или защищающийся."
+    },
+    {
+      "id": "poison_ring",
+      "name": "Кольцо с ядом",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "attacker_or_defender",
+      "trigger": "tie",
+      "text": "Если вы атакующий или защищающийся, при ничьей вы выигрываете стычку, предъявив Кольцо. Это действие завершает бой.",
+      "text_en": "You win a struggle in case of a tie if you are either an attacker or a defender.",
+      "comment": "Чтобы применить Кольцо с Ядом дождитесь, пока итогом стычки будет объявлена ничья. Вы также можете учтонить у других игроков, не хотят ли они сыгарть что-то ещё"
+    },
+    {
+      "id": "weather_vane",
+      "name": "Флюгер",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "attacker_or_defender",
+      "booster": true,
+      "returnsToDeck": true,
+      "text": "Если вы атакующий или защищающийся, один из усиливающих предметов, сыгранных против вас, переходит на вашу сторону, не зависимо от его свойств. Не действует на Сети, Ром, Кольцо с ядом. В конце стычки верните Флюгер в колоду.",
+      "text_en": "If you are either an attacker or a defender, you may move one object played against you in a struggle to your side, regardless of its properties. After the struggle, return the Weather Vane into the luggage deck and shuffle it. You can't use the Weather Vane against Net, Rum or Poison Ring.",
+      "comment": "Применяя Флюгер, вы используете оружие противника против него самого. Не имеет значения, какой знак (меч или щит) изображён на предмете, а также позиция, в которой этот предмет может быть сыгран. Он переходит на вашу сторону.\n\n!!!Например, если вы атакующий, вы можете сыграть Флюгер на Хлыст, сыгранный в защиту вашего противника. Хотя Хлыст имеет знак щита и играется только в поддержке, вы можете переложить его на свой аватар, как если бы сыграли Кинжал\n\nЕсли вы сыграли Флюгер против Двойника, Двойник удвоит все ваши боевые предметы и профессии, сыгранные на тот момент."
+    },
+    {
+      "id": "shotgun",
+      "name": "Двойник",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "attacker_or_defender",
+      "booster": true,
+      "returnsToDeck": true,
+      "text": "Если вы атакующий или защищающийся, удвойте своё значение атаки или защиты с учётом использованных вами предметов и профессии. В конце стычки верните Двойник в колоду.",
+      "text_en": "If you are either an attacker or a defender, you may double your own current result in a struggle, including the objects and the occupation you played before using Shotgun. After the struggle, return Shotgun into the luggage deck and shuffle it.",
+      "comment": "При использовании Двойника важна последовательность, в которой вы играете предметы и профессии. Двойник удваивает только те предметы и профессии, которые были сыграны до его применения.\n\n!!! Например, вы атакующий и использовали профессию Головорез, добавив себе +1. Таким образом сила вашей атаки равняется 2. Затем вы применяете Двойник и ваша атака становится равной 4. Если после этого вы сыграете Кинжал, эффект двойника не распространится на этот предмет, и он добавит вам только +1, а ваша суммарная атака будет равняться 5. Однако, если вы сыграете ваши карты в последовательности Головорез - Кинжал - Двойник, ваша атака будет равна 6."
+    },
+    {
+      "id": "rum",
+      "name": "Ром",
+      "count": 1,
+      "category": "reaction",
+      "trigger": "profession_revealed",
+      "returnsToDeck": true,
+      "text": "Отмените эффект только что сыгранной профессии до того, как сыграет любая другая карта. Профессия считается использованной. Нельзя отменить эффект Перекупщика или Учёного, если Ром участвует в обмене. Верните Ром в колоду.",
+      "text_en": "You may cancel the effect of the played occupation before any other card is played. After that, return the Rum into the luggage deck and shuffle it. The canceled occupation is considered played. You may not use Rum to cancel effects of the Reseller or the Scientist if Rum was one of the traded-in cards.",
+      "comment": "Важно сыграть Ром сразу после применения профессии и до того, как будет сыграна любая другая карта. В противном случае Ром применить нельзя. \nДаже, если против вас использовали Гипнотизёра, вы можете сыграть Ром и отменить его эффект.\nРом нельзя использовать, если эффект профессии уже применяется. \n\n!!!Например, если Революционер уже получил от других игроков карты и посмотрел их, отменить эффект Революционера нельзя"
+    },
+    {
+      "id": "net",
+      "name": "Сети",
+      "count": 1,
+      "category": "combat",
+      "combatRole": "supporter",
+      "returnsToDeck": true,
+      "text": "Если вы поддерживаете стычку, вы можете запретить одному из игроков поддержки участвовать в ней. Этот игрок не может использовать предметы багажа или профессию. В конце стычки верните Сети в колоду.",
+      "text_en": "You may forbid the player to support another player in a struggle, even after they have already announced their support. You may use the Net if you are supporting an attacker or a defender. The banned player can't use their objects or occupation. After a struggle, return the Net into the luggage deck and shuffle it.",
+      "comment": "Предмет не работает, если вы атакующий или защищающийся."
+    },
+    {
+      "id": "will",
+      "name": "Завещание",
+      "count": 1,
+      "category": "combat",
+      "trigger": "lost_combat",
+      "cannotOfferInTrade": true,
+      "text": "Завещание не может быть предложено к обмену. Проиграв стычку, вы можете отдать победителю Завещание, не показывая багажа или принадлежности и профессии.",
+      "text_en": "If you lose a struggle, you may give the Will to the winner insted of giving your objects or occupation and association. The Will cannot be offered for trade-in.",
+      "comment": "Завещание может быть передано в ходе обмена, но только в качестве ответа на предложенную карту. Вы не можете начать обмен, предложив Завещание другому игроку."
+    },
+    {
+      "id": "casket",
+      "name": "Шкатулка с секретом",
+      "count": 1,
+      "category": "combat",
+      "trigger": "lost_combat_robbed",
+      "text": "Если вы проиграли стычку, и противник хочет посмотреть ваш багаж, оставьте один предмет у себя на руке и отдайте все остальные, включая Шкатулку. Вы сохраните оставленный предмет даже, если лишитесь Шкатулки.",
+      "text_en": "If you lose a struggle and the winner wants to take your objects, you may leave one object in your hand and give all other objects including the Casket. You'll save the hidden object even if you lose the Casket.",
+      "comment": "Отложите один любой предмет, а всю остальную руку, включая Шкатулку, передайте победителю"
+    },
+    {
+      "id": "bag_a",
+      "name": "Сумка (Ключ)",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "victoryItemWhenDeckEmpty": "A",
+      "noBagForBag": true,
+      "text": "Обменяйте её и вы можете взять один предмет из колоды. Не может быть обменена на другую сумку. Превращается в Ключ",
+      "text_en": "Trade it in, and you may pick up an object from luggage deck. The Bag may not be traded-in for another Bag. The Bag turns into a Key as soon as all objects have been picked.",
+      "comment": "Когда вся колода багажа будет разобрана, данная Сумка будет считаться Ключом и может участвовать в объявлении победы вашей организации"
+    },
+    {
+      "id": "bag_b",
+      "name": "Сумка (Кубок)",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "victoryItemWhenDeckEmpty": "B",
+      "noBagForBag": true,
+      "text": "Обменяйте её и вы можете взять один предмет из колоды. Не может быть обменена на другую сумку. Превращается в Кубок",
+      "text_en": "Trade it in, and you may pick up an object from the luggage deck. The Bag may not be traded-in for another Bag. The Bag turns into a Goblet as soon as all objects have been picked.",
+      "comment": "Когда вся колода багажа будет разобрана, данная Сумка будет считаться Кубком и может участвовать в объявлении победы вашей организации"
+    },
+    {
+      "id": "coat",
+      "name": "Куртка",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "text": "Обменяйте ее и вы сможете взять новую профессий из колоды оставшихся. Старая профессия убирается вниз колоды профессий",
+      "text_en": "Trade it in, and you may pick a new occupation from the occupation deck and put it face-down in front of yourself. Return your old occupation to the bottom of the occupation deck.",
+      "comment": "Использование Куртки позволяет вам сменить профессию с помощью колоды профессий. Профессии, которые используются только раз и уже примененные ранее возвращаются в игру лицом вниз"
+    },
+    {
+      "id": "chaplet",
+      "name": "Чётки",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "mustAccept": true,
+      "text": "Чётки должны быть приняты к обмену. Обменяйте их и можете принудить партнёра по обмену незамедлительно сменить профессию. Свойство не работает, если игрок связан Договором",
+      "text_en": "The object must be accepted in a trade-in. Trade it in, and you may force your trading partner to change his occupation.",
+      "comment": ""
+    },
+    {
+      "id": "tome",
+      "name": "Талмуд",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "text": "Обменяйте его и вы сможете поменяться профессиями с партнером по обмену. Открытые профессии вновь поворачиваются лицом вниз",
+      "text_en": "Trade it in, and you may exchange the occupation with your trading partner. Occupations that are face-up are turned face-down again.",
+      "comment": "Профессии, которыми можно воспользоваться только раз можно, использовать снова, с помощью Талмуда. Они возвращаются в игру лицом вниз, кроме Философа."
+    },
+    {
+      "id": "brick",
+      "name": "Кирпич",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "mustAccept": true,
+      "text": "Кирпич должен быть принят к обмену. Обменяйте его и вы можете принудить партнёра по обмену поменяться с вами профессиями. Свойство не работает, если хотя бы одна из двух профессий открыта.",
+      "text_en": "The object must be accepted in a trade-in. Trade it in, and you may force your trading partner to exchange occupations. The Brick effect may be performed only when both occupations are face-down.",
+      "comment": "Если вы узнали профессию другого игрока ещё до того, как он её использовал, вы можете принудить его обменяться с вами профессиями, если ваша профессия также ещё не была использована"
+    },
+    {
+      "id": "monocle",
+      "name": "Монокль",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "text": "Обменяйте его и вы сможете посмотреть принадлежность партнера по обмену",
+      "text_en": "Trade it in, and you may look at your trading partner's association.",
+      "comment": ""
+    },
+    {
+      "id": "privilege",
+      "name": "Грамота",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "text": "Обменяйте ее и вы сможете посмотреть все предметы на руке у партнера по обмену",
+      "text_en": "Trade it in, and you may look at all of your trading partner's objects.",
+      "comment": ""
+    },
+    {
+      "id": "sextant",
+      "name": "Секстант",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "text": "Обменяйте его и выберете направление. Все игроки отдают один предмет по своему выбору соседу в выбранном направлении",
+      "text_en": "Trade it in, and you may assign a direction. All players must then pass an object of their own choice on to their neighbor in the given direction.",
+      "comment": "Передача предметов в этом случае не считается обменом, и обменные свойства предметов не срабатывают. Но свойство предмета, выменянного на секстант, срабатывает, даже если игрок уже отдал этот предмет соседу"
+    },
+    {
+      "id": "compass",
+      "name": "Компас",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "oncePerRound": true,
+      "text": "Обменяйте его и вы можете изменить направление хода игры на противоположное. Свойство может быть сыграно не более одного раза за круг.",
+      "text_en": "Trade it in, and you may change the direction of the game. The Compass effect may be performed only once per round.",
+      "comment": "В следующий раз Компас может быть сыгран не раньше хода игрока, в который Компас был сыгран в предыдущий раз"
+    },
+    {
+      "id": "mirror",
+      "name": "Зеркало",
+      "count": 1,
+      "category": "trade",
+      "hasTradeEffect": true,
+      "resolvesLast": true,
+      "text": "Обменяйте его и вы можете использовать обменное свойство полученной карты, если возможно. Эффект Зеркала всегда применяется последним в обмене.",
+      "text_en": "Trade it in, and you may perform the trade-in effect of the card you received. The Mirror effect is always performed last in a trade-in.",
+      "comment": "Вы можете выполнить обменное свойство с карты партнёра по обмену даже, если он сам отказался его выполнять. Обменное свойство Зеркала всегда играется последним в обмене.\nЕсли в обмен на Зеркало отданы две карты с обменными свойствами (профессия Мародёр), обменные свойства обеих карт могут быть сыграны игроком, отдавшим Зеркало."
+    },
+    {
+      "id": "black_pearl",
+      "name": "Чёрная жемчужина",
+      "count": 1,
+      "category": "negative",
+      "mustAccept": true,
+      "removeAt3Players": true,
+      "text": "Чёрная жемчужина должна быть принята к обмену. Тот, кто владеет Жемчужиной, не может объявлять победу своей организации",
+      "text_en": "The object must be accepted in a trade-in. The player who owns the Black Pearl may not proclaim the victory of his/her association.",
+      "comment": "Чёрная жемчужина не мешает другим членам вашей команды объявить победу даже, если часть победных предметов именно у вас. \nТакже Чёрная жемчужина не мешает объявить единоличную победу с Кольцом всевластия"
+    },
+    {
+      "id": "corrosion",
+      "name": "Коррозия",
+      "count": 1,
+      "category": "negative",
+      "mustAccept": true,
+      "removeAt3Players": true,
+      "text": "Коррозия должна быть принята к обмену. Если у вас есть Коррозия и хотя бы одни победный предмет вашей организации, считайте, что у вас на один победный предмет меньше, чем есть на самом деле. Другие игроки должны учитывать это обстоятельство при объявлении победы",
+      "text_en": "The object must be accepted in a trade-in. Corrosion decreases by 1 the number of victory objects of the player's association in the player's hand. Other players have to keep it in mind in case of proclamation of victory.",
+      "comment": "- Если у вас на руках нет ни одного победного предмета вашей организации, Коррозия не оказывает на вас никакого эффекта.\n- Если у вас на руках есть победные предметы вашей организации и организации противников, Коррозия будет оказывать эффект только на ваши победные предметы.\n- Если вы хотите объявить единоличную победу с помощью Кольца всевластия, действие Коррозии распространится на любой победный предмет, который вы используете при объявлении победы"
+    },
+    {
+      "id": "shackles",
+      "name": "Кандалы",
+      "count": 1,
+      "category": "negative",
+      "mustAccept": true,
+      "removeAt3Players": true,
+      "text": "Кандалы должны быть приняты к обмену. Закованный в Кандалы не может выбирать атаку в качестве основного действия. Ограничений на поддержку нет.",
+      "text_en": "The object must be accepted in a trade-in. The player who owns the Shackles may not start the struggle on his turn, but may support the players in struggles without limitations.",
+      "comment": "Пока Кандалы у вас на руке в качестве основного действия в свой ход вы обязаны выбрать обмен, объявление победы или пропуск хода."
+    },
+    {
+      "id": "contract",
+      "name": "Договор",
+      "count": 1,
+      "category": "negative",
+      "mustAccept": true,
+      "text": "Договор должен быть принят к обмену. Игрок, связанный Договором, не может сменить свою профессию с помощью Крутки, Талмуда или Чёток.",
+      "text_en": "The object must be accepted in a trade-in. Player, who owns the Contract, may not change his occupation with Coat, Tome or Chaplet.",
+      "comment": "Пока  Договор у вас на руке, к вам не могут быть применены свойства Куртки, Чёток, Талмуда.  Договор не препятствует действию Кирпича, а также смене профессии по свойствам Бюрократа, Подражателя, Безработного или Чиновника"
+    },
+    {
+      "id": "broken_mirror",
+      "name": "Разбитое зеркало",
+      "count": 1,
+      "category": "negative",
+      "mustAccept": true,
+      "silentTrade": true,
+      "text": "Разбитое зеркало должно быть принято к обмену. У предмета, выменянного на Зеркало, не срабатывают обменные свойства. Предметы не называются вслух, обмен происходит молча",
+      "text_en": "The object must be accepted in a trade-in. The object that you receive in exchange does not come into trade-in effect.",
+      "comment": "Если в обмен на Разбитое зеркало отданы две карты с обменными свойствами (профессия Мародёр), ни одна из этих карт не может быть сыграна."
+    },
+    {
+      "id": "lock",
+      "name": "Замок",
+      "count": 1,
+      "category": "negative",
+      "cannotTrade": true,
+      "cannotDiscard": true,
+      "text": "Получив Замок, вы не можете избавиться от него, обменяв на другую карту или сбросив как лишнюю",
+      "text_en": "Having received a Lock, you may not trade it in or discard it as an extra object.",
+      "comment": "От Замка можно избавиться в ходе действия карты Секстант, по свойствам профессий Священник, Революционер и Налоговый инспектор. Замок можно уничтожить Молотом. Также Замок может быть украден Вором"
+    },
+    {
+      "id": "bribe",
+      "name": "Взятка",
+      "count": 1,
+      "category": "negative",
+      "activatesOnTransfer": true,
+      "text": "Игрок, получивший от вас Взятку любым путём, обязан поддержать вас в ближайшей стычке. Игрок не может избавиться от Взятки никакими способами, пока не состоится стычка, за которую ему заплатили. Подкупленный игрок не может вредить вам в ходе стычки, за которую ему заплатили.",
+      "text_en": "The player who received a Bribe from you in any way must support you (not your allies) in the nearest struggle. The player can't get rid of the Bribe until the struggle he was paid for. The bribed player may not harm you in a struggle he was paid for.",
+      "comment": "- Обратите внимание, что Взятка не является картой, которую другой игрок обязан принять к обмену. Тем не менее, ЛЮБОЕ перемещение Взятки от одного игрока к другому приводит к срабатыванию свойства карты. Вы можете отдать Взятку в обмен на другую карту, передать по свойству Секстанта, Революционера, Дипломата, Священника, а также отдать другому игроку, если вы превысили лимит карт на руке. Вор, укравший Взятку, также считается подкупленным.\n- Игрок, получивший Взятку, обязан поддержать именно вас, а не ваших союзников, т.е. вступить в ближайший бой на вашей стороне, когда вы будете Атакующим или Защищающимся.\n- Подкулпенный игрок не может вам вредить в бою, за который ему заплатили, но также и не обязан использовать свои предметы багажа или профессию в вашу поддержку. Он не должен использовать Сети, Ром или Знатока ядов против вас. Использовать Врача допустимо. Однако подкупленный игрок может сам нападать на игрока, от которого получил Взятку.\n- Подкупленный игрок не может избавиться от Взятки НИКАКИМИ путями (в том числе, с помощью Молота), пока не примет участие в стычке, за которую ему заплатили. Если против вас играется профессия Вор или Налоговый инспектор, отложите действующую Взятку в сторону. Она не может быть украдена или изъята.\n- Если вы были подкуплены и должны выступить в бою против своего союзника, вы можете использовать профессию Священник и отменить бой, однако это будет означать, что вы по-прежнему подкуплены, т.к. по условию Священника не выступили в поддержку подкупившего вас игрока.\n- Если вы были подкупленны и во время стычки поддержали подкупившего вас игрока, а затем сыграла профессия Дуэлянт, Гипнотизёр (против вас) или Предводитель (против вас), вы можете считать, что вы выполнили свои обязательства и по окнчании стычки не считаетесь подкупленным."
+    },
+    {
+      "id": "victory_a",
+      "name": "Ключ",
+      "count": 3,
+      "category": "victory",
+      "victoryItem": "A",
+      "text": "Орден объявляет победу, если его члены соберут хотя бы 3 ключа",
+      "text_en": "The Order may proclaim a victory if it owns at least 3 Keys.",
+      "comment": ""
+    },
+    {
+      "id": "victory_b",
+      "name": "Кубок",
+      "count": 3,
+      "category": "victory",
+      "victoryItem": "B",
+      "text": "Братство объявляет победу, если его члены соберут хотя бы 3 кубка",
+      "text_en": "The Brotherhood may proclaim a victory if it owns at least 3 Goblets.",
+      "comment": ""
+    },
+    {
+      "id": "hammer",
+      "name": "Молот",
+      "count": 1,
+      "category": "other",
+      "replacesMainAction": true,
+      "removedFromGame": true,
+      "text": "В свой ход вы можете удалить из игры любой ваш предмет лицом вниз и Молот - лицом вверх. В качестве основного действия вы можете выбрать только пропуск хода.",
+      "text_en": "You may remove any object you own from the game face-down and the Hammer face-up. You may not perform any standard actions this turn.",
+      "comment": "Предмет, разрушенный Молотом и сам Молот навсегда выходят из партии. \nВы не должны сообщать, какой предмет уничтожили. Положите его на стол лицом вниз, а сверху - Молот лицом вверх"
+    }
+  ],
+  "excludedForNow": [
+    "Подражатель (решение 6.5)"
+  ]
+}

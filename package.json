@@ -1,0 +1,9 @@
+{
+  "name": "kareta",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "npm test -w @kareta/engine",
+    "typecheck": "npm run typecheck -w @kareta/engine"
+  }
+}

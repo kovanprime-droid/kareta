@@ -1,0 +1,321 @@
+import { describe, expect, it } from 'vitest';
+import { applyTimeout } from '../src/engine';
+import { P, act, attack, hand, lastLog, okAll, pl, priv, reject, scenario, uid } from './helpers';
+
+const totals = (s: any) => (s.prompt!.public as any).totals;
+const opts = (s: any, pid: string) => ((s.prompt!.private[pid] as any)?.options ?? []) as any[];
+const playProf = (s: any, pid: string, params: any = {}) => okAll(act(s, pid, { type: 'playProfession', params }));
+
+describe('Стычка (спецификация 5)', () => {
+  it('поддержка, подсчёт и выбор победителя «информация»', () => {
+    let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'att', [P(3)]: 'none' });
+    expect(s.prompt?.kind).toBe('window');
+    expect(totals(s)).toEqual({ att: 2, def: 1 });
+    s = okAll(s); // окно розыгрыша
+    s = okAll(s); // окно после итога
+    expect(lastLog(s, 'combatResult')).toMatchObject({ winner: P(0) });
+    expect(s.prompt?.kind).toBe('winnerChoice');
+    s = act(s, P(0), { type: 'choose', value: 'info' });
+    expect(priv(s, P(0), 'sawInfo')).toMatchObject({ player: P(1), affiliation: pl(s, P(1)).affiliation });
+    // В общем журнале выбор без содержимого (решение 6.6).
+    expect(lastLog(s, 'winnerChoice')).toEqual(expect.objectContaining({ choice: 'info' }));
+    expect(JSON.stringify(s.log)).not.toContain('"affiliation":');
+    s = okAll(s); // окно Страховщика
+    expect(s.prompt?.kind).toBe('turn');
+  });
+
+  it('ничья: атакующий тянет верхнюю карту багажа', () => {
+    let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }], deck: ['dagger'] });
+    s = attack(s, P(0), P(1));
+    s = okAll(okAll(s));
+    expect(hand(s, P(0))).toEqual(['dagger', 'net']);
+  });
+
+  it('боевые предметы: Кинжал атакующему, Перчатки защитнику, Ножи/Хлыст только поддержке своей стороны', () => {
+    let s = scenario({
+      players: [{ hand: ['dagger', 'gloves'] }, { hand: ['net'] }, { hand: ['throwing_knives', 'whip'] }, { hand: ['hammer'] }],
+    });
+    s = attack(s, P(0), P(1), { [P(2)]: 'att' });
+    expect(opts(s, P(0)).map((o) => o.id)).toEqual(['dagger']);
+    expect(opts(s, P(1)).map((o) => o.id)).toEqual([]);
+    expect(opts(s, P(2)).map((o) => o.id)).toEqual(['throwing_knives']);
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = act(s, P(2), { type: 'playItem', uid: uid(s, P(2), 'throwing_knives') });
+    expect(totals(s)).toEqual({ att: 4, def: 1 });
+    // После стычки многоразовые предметы вернулись в руки.
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'info' });
+    s = okAll(s);
+    expect(hand(s, P(0))).toEqual(['dagger', 'gloves']);
+    expect(hand(s, P(2))).toEqual(['throwing_knives', 'whip']);
+  });
+
+  it('каждая сыгранная карта перезапускает окно', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'ok' });
+    s = act(s, P(2), { type: 'ok' });
+    s = act(s, P(1), { type: 'playItem', uid: uid(s, P(1), 'gloves') });
+    expect(s.prompt!.players.sort()).toEqual([P(0), P(1), P(2), P(3)]);
+  });
+
+  it('решение 4.1: Двойник удваивает только собственный вклад на момент розыгрыша (пример из таблицы)', () => {
+    const base = () =>
+      attack(
+        scenario({ players: [{ hand: ['dagger', 'shotgun'], prof: 'thug' }, { hand: ['rum'] }, { hand: ['throwing_knives'] }, { hand: ['hammer'] }] }),
+        P(0),
+        P(1),
+      );
+    // Головорез → Двойник → Кинжал = 2·2 + 1 = 5
+    let s = playProf(base(), P(0));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'shotgun') });
+    expect(totals(s).att).toBe(4);
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    expect(totals(s).att).toBe(5);
+    // Головорез → Кинжал → Двойник = 3·2 = 6
+    let t = playProf(base(), P(0));
+    t = act(t, P(0), { type: 'playItem', uid: uid(t, P(0), 'dagger') });
+    t = act(t, P(0), { type: 'playItem', uid: uid(t, P(0), 'shotgun') });
+    expect(totals(t).att).toBe(6);
+  });
+
+  it('решение 4.1: поддержка Двойником не удваивается', () => {
+    let s = scenario({ players: [{ hand: ['shotgun'] }, { hand: ['rum'] }, { hand: ['throwing_knives'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'att' });
+    s = act(s, P(2), { type: 'playItem', uid: uid(s, P(2), 'throwing_knives') });
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'shotgun') });
+    // атакующий 1 → 2, поддержка 1 + ножи 1 = 2 → итого 4
+    expect(totals(s).att).toBe(4);
+  });
+
+  it('Двойник и Флюгер уходят в колоду после стычки', () => {
+    let s = scenario({ players: [{ hand: ['shotgun', 'net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'shotgun') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'info' });
+    s = okAll(s);
+    expect(hand(s, P(0))).toEqual(['net']);
+    expect(s.deck.some((c) => c.id === 'shotgun')).toBe(true);
+  });
+
+  it('Флюгер забирает усиливающий предмет противника', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['weather_vane'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    expect(totals(s)).toEqual({ att: 2, def: 1 });
+    const o = opts(s, P(1)).find((x) => x.id === 'weather_vane');
+    s = act(s, P(1), { type: 'playItem', uid: o.uid, params: { target: o.targets[0] } });
+    expect(totals(s)).toEqual({ att: 1, def: 2 });
+  });
+
+  it('решение 4.3: не участвуя, можно играть только Врача и Знатока ядов', () => {
+    let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['dagger', 'throwing_knives'], prof: 'poison_mixer' }, { hand: ['hammer'], prof: 'doctor' }] });
+    s = attack(s, P(0), P(1));
+    expect(opts(s, P(2)).map((o) => o.id)).toEqual(['poison_mixer']);
+    expect(opts(s, P(3))).toEqual([]);
+    s = okAll(s);
+    expect(opts(s, P(3)).map((o) => o.id)).toEqual(['doctor']);
+  });
+
+  it('Знаток ядов назначает победителя', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'] }, { hand: ['net'], prof: 'poison_mixer' }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = playProf(s, P(2), { winner: 'def' });
+    s = okAll(okAll(s));
+    expect(lastLog(s, 'combatResult')).toMatchObject({ winner: P(1) });
+  });
+
+  it('Кольцо с ядом: при ничьей побеждает владелец', () => {
+    let s = scenario({ players: [{ hand: ['net'] }, { hand: ['poison_ring', 'gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = okAll(s);
+    const ring = opts(s, P(1)).find((o) => o.id === 'poison_ring');
+    expect(ring).toBeTruthy();
+    s = act(s, P(1), { type: 'playItem', uid: ring.uid });
+    s = okAll(s);
+    expect(lastLog(s, 'combatResult')).toMatchObject({ winner: P(1) });
+  });
+
+  it('Врач: последствий нет, ход атакующего заканчивается', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'] }, { hand: ['net'] }, { hand: ['hammer'], prof: 'doctor' }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(s);
+    s = playProf(s, P(3));
+    expect(s.prompt?.kind).toBe('turn');
+    expect((s.stack[0] as any).step).toBe('end');
+    expect(lastLog(s, 'winnerChoice')).toBeUndefined();
+    expect(hand(s, P(0))).toEqual(['dagger']);
+  });
+
+  it('Ром отменяет Врача; профессия считается использованной', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'rum'] }, { hand: ['net'] }, { hand: ['whip'] }, { hand: ['hammer'], prof: 'doctor' }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(s);
+    s = act(s, P(3), { type: 'playProfession' });
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'rum') });
+    expect(pl(s, P(3)).profession).toMatchObject({ revealed: true, used: true });
+    s = okAll(s);
+    expect(s.prompt?.kind).toBe('winnerChoice');
+  });
+
+  it('решение 4.4: снятый с боя (Сети) — разовые предметы в колоду, многоразовые в руку', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'] }, { hand: ['net', 'throwing_knives'] }, { hand: ['whip', 'shotgun'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'att', [P(3)]: 'def' });
+    s = act(s, P(3), { type: 'playItem', uid: uid(s, P(3), 'whip') });
+    const net = opts(s, P(2)).find((o) => o.id === 'net');
+    s = act(s, P(2), { type: 'playItem', uid: net.uid, params: { target: P(3) } });
+    expect(hand(s, P(3))).toEqual(['shotgun', 'whip']);
+    expect(totals(s)).toEqual({ att: 2, def: 1 });
+    // Снятый ничего не может играть.
+    expect(opts(s, P(3))).toEqual([]);
+  });
+
+  it('решение 4.5: Гипнотизёр снимает одного игрока за стычку', () => {
+    let s = scenario({ players: [{ hand: ['dagger'], prof: 'hypnotist' }, { hand: ['rum'] }, { hand: ['net'] }, { hand: ['whip'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'def', [P(3)]: 'def' });
+    s = playProf(s, P(0), { target: P(2) });
+    expect((s.prompt!.public as any).removed).toEqual([P(2)]);
+    expect(opts(s, P(0)).map((o) => o.id)).toEqual(['dagger']);
+  });
+
+  it('решение 4.6: Предводитель — только когда перевес у защиты, раз за стычку', () => {
+    let s = scenario({ players: [{ hand: ['net'], prof: 'leader' }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'def' });
+    expect(opts(s, P(0)).map((o) => o.id)).toEqual(['leader']);
+    s = act(s, P(2), { type: 'playItem', uid: uid(s, P(2), 'whip') });
+    s = playProf(s, P(0), { target: P(2) });
+    // Перебежчик перешёл к атаке, Хлыст вернулся ему в руку.
+    expect(totals(s)).toEqual({ att: 2, def: 1 });
+    expect(hand(s, P(2))).toEqual(['whip']);
+    expect(opts(s, P(0))).toEqual([]);
+  });
+
+  it('решение 4.7: Иллюзионист отменяет усиливающие предметы, но не +1 профессий; отменённые нельзя сыграть снова', () => {
+    let s = scenario({ players: [{ hand: ['dagger'], prof: 'thug' }, { hand: ['gloves'], prof: 'illusionist' }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = playProf(s, P(0));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    expect(totals(s).att).toBe(3);
+    s = playProf(s, P(1));
+    expect(totals(s).att).toBe(2);
+    expect(hand(s, P(0))).toEqual(['dagger']);
+    expect(opts(s, P(0))).toEqual([]);
+    expect(opts(s, P(1)).map((o) => o.id)).toEqual(['gloves']);
+  });
+
+  it('Дуэлянт: поддержки нет, +1', () => {
+    let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'], prof: 'duelist' }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'att', [P(3)]: 'att' });
+    expect(totals(s)).toEqual({ att: 3, def: 1 });
+    s = playProf(s, P(1));
+    expect(totals(s)).toEqual({ att: 1, def: 2 });
+  });
+
+  it('Священник отменяет стычку, атакующий с 2+ картами отдаёт одну', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'net'] }, { hand: ['rum'] }, { hand: ['whip'], prof: 'priest' }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'attack', target: P(1) });
+    expect((s.prompt!.private[P(2)] as any).priest).toBe(true);
+    s = act(s, P(2), { type: 'playProfession' });
+    s = okAll(s);
+    expect(s.prompt?.kind).toBe('priestGive');
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(0), 'net') });
+    expect(hand(s, P(2))).toEqual(['net', 'whip']);
+    expect((s.stack[0] as any).step).toBe('end');
+  });
+
+  it('Священник: у атакующего одна карта — ничего не отдаёт', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'] }, { hand: ['whip'], prof: 'priest' }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'attack', target: P(1) });
+    s = act(s, P(2), { type: 'playProfession' });
+    s = okAll(s);
+    expect(s.prompt?.kind).toBe('turn');
+    expect(hand(s, P(0))).toEqual(['dagger']);
+  });
+
+  it('грабёж: победитель видит багаж и забирает предмет', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['victory_a', 'gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'luggage' });
+    expect(priv(s, P(0), 'sawHand')).toMatchObject({ cards: ['victory_a', 'gloves'] });
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(1), 'victory_a') });
+    s = okAll(s);
+    expect(hand(s, P(0))).toEqual(['dagger', 'victory_a']);
+  });
+
+  it('решение 4.8: забрали единственную карту — победитель отдаёт любую свою, включая Замок', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'lock'] }, { hand: ['victory_a'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'luggage' });
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(1), 'victory_a') });
+    expect(s.prompt?.kind).toBe('winnerGiveBack');
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(0), 'lock') });
+    s = okAll(s);
+    expect(hand(s, P(1)).includes('lock')).toBe(true);
+  });
+
+  it('решение 4.2: Шкатулка — спрятанную карту забрать нельзя', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['casket', 'victory_a', 'gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'luggage' });
+    expect(s.prompt?.kind).toBe('casketHide');
+    s = act(s, P(1), { type: 'choose', value: uid(s, P(1), 'victory_a') });
+    expect(priv(s, P(0), 'sawHand')).toMatchObject({ cards: ['casket', 'gloves'], hiddenOne: true });
+    reject(s, P(0), { type: 'choose', value: uid(s, P(1), 'victory_a') });
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(1), 'casket') });
+    s = okAll(s);
+    expect(hand(s, P(0))).toEqual(['casket', 'dagger']);
+  });
+
+  it('Завещание заменяет выбор победителя', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['will', 'victory_a'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    expect(s.prompt?.kind).toBe('giveWill');
+    s = act(s, P(1), { type: 'choose', value: true });
+    s = okAll(s);
+    expect(hand(s, P(0))).toEqual(['dagger', 'will']);
+    expect(lastLog(s, 'winnerChoice')).toBeUndefined();
+  });
+
+  it('Страховщик: проиграв, берёт карту из колоды после действия победителя', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['victory_a'], prof: 'insurer' }, { hand: ['rum'] }, { hand: ['hammer'] }], deck: ['gloves'] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'info' });
+    expect(opts(s, P(1)).map((o) => o.id)).toEqual(['insurer']);
+    s = playProf(s, P(1));
+    expect(hand(s, P(1))).toEqual(['gloves', 'victory_a']);
+  });
+
+  it('Магистр даёт 2 очка в стычке', () => {
+    let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }], magister: 0, table: 'A' });
+    s = attack(s, P(0), P(1));
+    expect(totals(s)).toEqual({ att: 2, def: 1 });
+  });
+
+  it('Кандалы и Парламентёр запрещают атаку', () => {
+    const s = scenario({ players: [{ hand: ['shackles', 'net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    expect((s.prompt!.private[P(0)] as any).mainActions).not.toContain('attack');
+    reject(s, P(0), { type: 'attack', target: P(1) });
+  });
+
+  it('решение 6.4: таймаут поддержки — не участвует', () => {
+    let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'attack', target: P(1) });
+    s = applyTimeout(s);
+    expect(lastLog(s, 'support')).toMatchObject({ player: P(2), side: 'none' });
+  });
+});
