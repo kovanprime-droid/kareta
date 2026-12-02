@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
 import { Avatar, CardBack, CardPreview, GameCard } from './ui';
+import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
 
@@ -112,6 +114,7 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
     <div className="panel">
       <h2>Лобби</h2>
       <InviteLink code={code} />
+      <AvatarPicker v={v} send={send} />
       <p>За столом {n} из 8 (нужно минимум 3):</p>
       <ul>
         {v.seats.map((s) => (
@@ -282,6 +285,39 @@ function Arrow({ g, angle }: { g: PlayerView; angle: Map<string, number> }) {
         {pair[2]}
       </div>
     </>
+  );
+}
+
+/** Выбор аватарки в лобби: занятые другими недоступны; не выбрал — случайная при старте. */
+function AvatarPicker({ v, send }: { v: TableView; send: Send }) {
+  const mine = v.seats.find((s) => s.id === v.you)?.characterId;
+  const owner = new Map(v.seats.filter((s) => s.characterId).map((s) => [s.characterId!, s]));
+  return (
+    <div className="avatarpick">
+      <p>
+        Ваша аватарка: {mine ? <b>выбрана</b> : <span className="hint">не выбрана — будет случайная</span>}
+      </p>
+      <div className="avatars">
+        {characterIds().map((id, i) => {
+          const o = owner.get(id);
+          const taken = !!o && o.id !== v.you;
+          const art = artUrl(id);
+          return (
+            <button
+              key={id}
+              className={'avatarbtn' + (mine === id ? ' sel' : '') + (taken ? ' taken' : '')}
+              disabled={taken}
+              title={taken ? `Занята: ${o!.name}` : mine === id ? 'Нажмите ещё раз, чтобы снять выбор' : 'Выбрать'}
+              onClick={() => send('avatar', { id: mine === id ? null : id })}
+              style={art ? { backgroundImage: `url(${art})` } : undefined}
+            >
+              {!art && <span>{i + 1}</span>}
+              {o && <span className="owner">{o.name}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

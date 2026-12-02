@@ -42,6 +42,9 @@ export class KaretaRoom extends Room {
     this.onMessage('start', (client, msg: { timersOn?: boolean }) => {
       this.reply(client, this.table.start(this.seat(client), msg?.timersOn !== false));
     });
+    this.onMessage('avatar', (client, msg: { id?: string | null }) => {
+      this.reply(client, this.table.chooseAvatar(this.seat(client), typeof msg?.id === 'string' ? msg.id : null));
+    });
     this.onMessage('toLobby', (client) => {
       this.reply(client, this.table.toLobby(this.seat(client)));
     });
