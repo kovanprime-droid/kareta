@@ -118,6 +118,11 @@ export const turnHandler: FrameHandler = {
   run(s, f) {
     if (f.step === 'begin') beginTurn(s, f);
     const pid = f.player as PlayerId;
+    // Решение 8.2: если делать нечего (ни действия, ни Магистра, ни своей профессии), ход заканчивается сам.
+    if (availableMain(s, f).length === 0 && !canMagister(s, f) && !canOwnProfession(s, f)) {
+      endTurn(s, f);
+      return;
+    }
     setPrompt(s, f, 'turn', [pid], 'turn', { player: pid, step: f.step }, {
       [pid]: {
         step: f.step,
