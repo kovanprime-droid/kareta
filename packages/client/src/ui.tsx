@@ -40,18 +40,24 @@ export function GameCard({
   const art = artUrl(id);
   return (
     <div
-      className={`gcard ${size} cat-${cat}${selected ? ' sel' : ''}${dim ? ' dim' : ''}${onClick ? ' clickable' : ''} ${className}`}
+      className={`gcard ${size} cat-${cat}${art ? ' hasart' : ''}${selected ? ' sel' : ''}${dim ? ' dim' : ''}${onClick ? ' clickable' : ''} ${className}`}
       onMouseEnter={nopreview ? undefined : (e) => showPreview({ id, prof, rect: e.currentTarget.getBoundingClientRect() })}
       onMouseLeave={nopreview ? undefined : () => showPreview(null)}
       onClick={onClick}
       style={style}
     >
-      <div className="gc-top">
-        {!art && <span className="gc-icon">{CAT_ICON[cat] ?? '•'}</span>}
-        <span className="gc-name">{name}</span>
-      </div>
-      {art && <div className="gc-art" style={{ backgroundImage: `url(${art})` }} />}
-      {size !== 'sm' && text && <div className="gc-text">{text}</div>}
+      {art ? (
+        // Картинка заменяет карту целиком.
+        <div className="gc-full" style={{ backgroundImage: `url(${art})` }} aria-label={name} />
+      ) : (
+        <>
+          <div className="gc-top">
+            <span className="gc-icon">{CAT_ICON[cat] ?? '•'}</span>
+            <span className="gc-name">{name}</span>
+          </div>
+          {size !== 'sm' && text && <div className="gc-text">{text}</div>}
+        </>
+      )}
     </div>
   );
 }
@@ -78,8 +84,9 @@ export function CardPreview() {
     };
   }, []);
   if (!p) return null;
-  const W = 220;
-  const H = 320;
+  const big = !!artUrl(p.id);
+  const W = big ? 300 : 220;
+  const H = big ? 420 : 320;
   const r = p.rect;
   // Справа от карты, если есть место, иначе слева; по высоте — внутри окна.
   let left = r.right + 12;

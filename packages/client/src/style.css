@@ -185,8 +185,8 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .arrowicon.att { background: #a5463c; }
 .arrowicon.trade { background: #3f6f9e; }
 
-/* ---------- Картинки карт (папка art/) ---------- */
-.gc-art { flex: none; height: 42%; margin: 3px -2px 0; border-radius: 4px; background: center / cover no-repeat; border: 1px solid rgba(0,0,0,.25); }
-.gcard.sm .gc-art { height: 55%; margin-top: 2px; }
-.preview .gc-art { height: 150px; }
-.reveal-body .gc-art { height: 110px; }
+/* ---------- Картинки карт (папка art/): картинка = вся карта ---------- */
+.gcard.hasart { padding: 0; border: none; background: #000; }
+.gc-full { position: absolute; inset: 0; background: center / cover no-repeat; border-radius: inherit; }
+.preview .gcard.hasart { width: 300px; height: 420px; min-height: 0; }
+.reveal-body .gcard.hasart.lg { height: 235px; }
