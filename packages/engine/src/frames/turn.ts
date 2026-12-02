@@ -15,6 +15,7 @@ import {
   push,
   removeFromHand,
   setPrompt,
+  victoryCount,
 } from '../state';
 import { Action, Frame, GameState, PlayerId } from '../types';
 import { startProfession, validateOwnTurnProfession } from './profession';
@@ -49,7 +50,8 @@ function availableMain(s: GameState, f: Frame): MainAction[] {
   if (!done.includes('trade') && p.hand.some((c) => c.id !== 'lock' && c.id !== 'will' && !isActiveBribe(s, c)))
     res.push('trade');
   if (!done.includes('attack') && attackBlockedReason(s, pid) === null) res.push('attack');
-  if (!done.includes('declare')) res.push('declare');
+  // Решение 8.4: без своего победного предмета объявить победу нельзя (иначе это автоматический проигрыш, решение 5.1).
+  if (!done.includes('declare') && victoryCount(s, pid, p.affiliation) > 0) res.push('declare');
   if (!done.includes('hammer') && hasCard(s, pid, 'hammer') && p.hand.some((c) => c.id !== 'hammer' && !isActiveBribe(s, c)))
     res.push('hammer');
   return res;

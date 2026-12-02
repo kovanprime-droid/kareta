@@ -24,6 +24,20 @@ describe('Обмен (спецификация 4)', () => {
     expect(JSON.stringify(lastLog(s, 'tradeDone'))).not.toContain('dagger');
   });
 
+  it('решение 8.3: окно вмешательства только тем, кто по открытым сведениям может вмешаться', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['rum'], prof: 'spy' }, { hand: ['net'], prof: 'scientist' }] });
+    s.players[2].profession.revealed = true; // открытый Шпион вмешаться не может
+    s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger') });
+    s = act(s, P(1), { type: 'respond', uids: [uid(s, P(1), 'whip')] });
+    expect(s.prompt!.players).toEqual([P(3)]); // скрытая профессия — окно есть
+    let t = scenario({ players: [{ hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['rum'], prof: 'spy' }, { hand: ['net'], prof: 'thief' }] });
+    t.players[2].profession.revealed = true;
+    t.players[3].profession.revealed = true;
+    t = act(t, P(0), { type: 'trade', partner: P(1), uid: uid(t, P(0), 'dagger') });
+    t = act(t, P(1), { type: 'respond', uids: [uid(t, P(1), 'whip')] });
+    expect(hand(t, P(0))).toEqual(['whip']); // окна не было, обмен прошёл сразу
+  });
+
   it('решение 3.4: отказ — карта возвращается, ход предложившего заканчивается', () => {
     let s = four([['dagger', 'gloves'], ['whip'], ['rum'], ['hammer']], { magister: undefined });
     s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger') });

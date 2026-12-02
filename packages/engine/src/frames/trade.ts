@@ -153,6 +153,20 @@ function canIntervene(s: GameState, f: Frame, pid: PlayerId): string | null {
   return null;
 }
 
+/**
+ * Решение 8.3: окно вмешательства — только тем, про кого по открытым сведениям нельзя сказать, что он не может вмешаться.
+ * Скрытая профессия — окно есть (иначе пауза выдала бы её); открытая — только если это доступные Перекупщик или Учёный.
+ */
+function mayIntervenePublic(s: GameState, f: Frame, pid: PlayerId): boolean {
+  if (pid === f.offerer || pid === f.partner) return false;
+  if (f.scientist) return false; // после Учёного вмешаться уже никто не может
+  const prof = player(s, pid).profession;
+  if (!prof.revealed) return true;
+  if (prof.id === 'reseller') return !f.reseller && professionAvailable(s, pid, prof.id);
+  if (prof.id === 'scientist') return professionAvailable(s, pid, prof.id);
+  return false;
+}
+
 // Перекупщик (решение 7.11): две карты Мародёра — один «пакет», он уходит целиком к одному игроку.
 // Каждый из трёх участников получает ровно одну «единицу» (карту или пакет), ни одна не возвращается владельцу.
 function validResellerAssign(s: GameState, f: Frame, value: any): boolean {
@@ -337,7 +351,7 @@ export const tradeHandler: FrameHandler = {
       }
       case 'intervene': {
         // Участники обмена вмешаться не могут, окно им не показываем.
-        const waiting = allIds(s).filter((p) => p !== f.offerer && p !== f.partner && !f.oks.includes(p));
+        const waiting = allIds(s).filter((p) => mayIntervenePublic(s, f, p) && !f.oks.includes(p));
         if (waiting.length === 0) {
           f.step = 'swap';
           return;

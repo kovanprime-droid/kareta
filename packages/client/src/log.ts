@@ -1,6 +1,8 @@
 import { cardName, orgName, profName, sideName } from './names';
 
 type E = Record<string, any>;
+/** В общем журнале сумки без буквы: по ней видно, во что сумка превратится. */
+const pubCard = (id: string) => (id === 'bag_a' || id === 'bag_b' ? 'Сумка' : cardName(id));
 const REASONS: Record<string, string> = {
   declared: 'победа объявлена верно',
   declarerHasNoItem: 'у объявившего нет своего победного предмета',
@@ -39,7 +41,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
     case 'diplomatMiss': return `Дипломат не угадал: ${p(e.player)} показывает руку`;
     case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
-    case 'tradeEffect': return `${p(e.player)} использует свойство «${cardName(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
+    case 'tradeEffect': return `${p(e.player)} использует свойство «${pubCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
     case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по ходу' : 'против хода'}`;
     case 'revolutionDone': return `Революция ${p(e.player)} завершена`;
     case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}`;

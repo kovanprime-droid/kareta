@@ -238,7 +238,9 @@ describe('Объявление победы (спецификация 9, реш�
 
   it('решение 5.1: без своего предмета или с Чёрной жемчужиной — автоматический проигрыш', () => {
     const s = four([['victory_b', 'net'], ['rum'], ['victory_a', 'victory_a', 'victory_a'], ['dagger']]);
-    expect(act(s, P(0), { type: 'declare', allies: [P(2)], items: [{ holder: P(2) }, { holder: P(2) }, { holder: P(2) }] }).result).toMatchObject({ winner: 'B', reason: 'declarerHasNoItem' });
+    // Решение 8.4: без своего предмета кнопки «Победа» нет, движок не принимает объявление.
+    expect((s.prompt!.private[P(0)] as any).mainActions).not.toContain('declare');
+    reject(s, P(0), { type: 'declare', allies: [P(2)], items: [{ holder: P(2) }, { holder: P(2) }, { holder: P(2) }] });
     const t = four([['victory_a', 'black_pearl'], ['rum'], ['victory_a', 'victory_a'], ['dagger']]);
     expect(act(t, P(0), { type: 'declare', allies: [P(2)], items: [{ holder: P(0) }, { holder: P(2) }, { holder: P(2) }] }).result).toMatchObject({ winner: 'B', reason: 'blackPearl' });
   });

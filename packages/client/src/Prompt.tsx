@@ -92,11 +92,17 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
       return (
         <div>
           <p>Кого вы поддерживаете в стычке?</p>
-          {(priv.sides as string[]).map((s) => (
-            <button key={s} onClick={() => ctx.act({ type: 'support', side: s })}>
-              {s === 'none' ? 'Не участвую' : 'За ' + sideName(s)}
-            </button>
-          ))}{' '}
+          <div className="actions">
+            {(priv.sides as string[]).map((s) => {
+              const c = g.combat as Any;
+              const who = s === 'att' ? c?.attacker : s === 'def' ? c?.defender : null;
+              return (
+                <button key={s} className={'big' + (s === 'none' ? ' back' : '')} onClick={() => ctx.act({ type: 'support', side: s })}>
+                  {s === 'none' ? 'Не участвую' : `${s === 'att' ? '⚔' : '🛡'} За ${who ? nm(who) : sideName(s)}`}
+                </button>
+              );
+            })}
+          </div>
           {priv.priest && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Священника</button>}
         </div>
       );

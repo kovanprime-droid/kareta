@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cardCategory, cardName, cardText, profName, profText } from './names';
 
 const CAT_ICON: Record<string, string> = {
@@ -21,6 +21,7 @@ export function GameCard({
   onClick,
   style,
   className = '',
+  nopreview,
 }: {
   id: string;
   prof?: boolean;
@@ -30,6 +31,7 @@ export function GameCard({
   onClick?: () => void;
   style?: React.CSSProperties;
   className?: string;
+  nopreview?: boolean;
 }) {
   const cat = prof ? 'prof' : cardCategory(id);
   const name = prof ? profName(id) : cardName(id);
@@ -37,7 +39,8 @@ export function GameCard({
   return (
     <div
       className={`gcard ${size} cat-${cat}${selected ? ' sel' : ''}${dim ? ' dim' : ''}${onClick ? ' clickable' : ''} ${className}`}
-      title={`${name}${text ? '\n\n' + text : ''}`}
+      onMouseEnter={nopreview ? undefined : (e) => showPreview({ id, prof, rect: e.currentTarget.getBoundingClientRect() })}
+      onMouseLeave={nopreview ? undefined : () => showPreview(null)}
       onClick={onClick}
       style={style}
     >
@@ -46,6 +49,43 @@ export function GameCard({
         <span className="gc-name">{name}</span>
       </div>
       {size !== 'sm' && text && <div className="gc-text">{text}</div>}
+    </div>
+  );
+}
+
+// ---------- Крупная карта при наведении ----------
+type PreviewReq = { id: string; prof: boolean; rect: DOMRect } | null;
+let setPreviewGlobal: ((p: PreviewReq) => void) | null = null;
+function showPreview(p: PreviewReq) {
+  setPreviewGlobal?.(p);
+}
+
+/** Один на страницу: показывает крупную копию карты, на которую наведена мышь. */
+export function CardPreview() {
+  const [p, setP] = useState<PreviewReq>(null);
+  useEffect(() => {
+    setPreviewGlobal = setP;
+    const hide = () => setP(null);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('mousedown', hide, true);
+    return () => {
+      setPreviewGlobal = null;
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('mousedown', hide, true);
+    };
+  }, []);
+  if (!p) return null;
+  const W = 220;
+  const H = 320;
+  const r = p.rect;
+  // Справа от карты, если есть место, иначе слева; по высоте — внутри окна.
+  let left = r.right + 12;
+  if (left + W > window.innerWidth - 8) left = r.left - W - 12;
+  if (left < 8) left = Math.max(8, Math.min(window.innerWidth - W - 8, r.left + r.width / 2 - W / 2));
+  const top = Math.max(8, Math.min(window.innerHeight - H - 8, r.top + r.height / 2 - H / 2));
+  return (
+    <div className="preview" style={{ left, top }}>
+      <GameCard id={p.id} prof={p.prof} size="lg" nopreview />
     </div>
   );
 }
