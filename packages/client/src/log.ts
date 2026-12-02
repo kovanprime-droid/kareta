@@ -1,8 +1,8 @@
 import { cardName, orgName, profName, sideName } from './names';
 
 type E = Record<string, any>;
-/** В общем журнале сумки без буквы: по ней видно, во что сумка превратится. */
-const pubCard = (id: string) => (id === 'bag_a' || id === 'bag_b' ? 'Сумка' : cardName(id));
+/** В журнале сумки всегда без буквы: по ней видно, во что сумка превратится. */
+const logCard = (id: string) => (id === 'bag_a' || id === 'bag_b' ? 'Сумка' : cardName(id));
 const REASONS: Record<string, string> = {
   declared: 'победа объявлена верно',
   declarerHasNoItem: 'у объявившего нет своего победного предмета',
@@ -41,14 +41,14 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
     case 'diplomatMiss': return `Дипломат не угадал: ${p(e.player)} показывает руку`;
     case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
-    case 'tradeEffect': return `${p(e.player)} использует свойство «${pubCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
+    case 'tradeEffect': return `${p(e.player)} использует свойство «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
     case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по ходу' : 'против хода'}`;
     case 'revolutionDone': return `Революция ${p(e.player)} завершена`;
     case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}`;
     case 'support': return `${p(e.player)}: ${e.side === 'none' ? 'не участвует' : 'за ' + sideName(e.side)}`;
     case 'supportRemoved': return `${p(e.player)} снят со стычки`;
     case 'supportFlipped': return `${p(e.player)} переходит на сторону атакующего`;
-    case 'combatItem': return `${p(e.player)} играет «${cardName(e.card)}»${e.target != null && typeof e.target === 'string' ? ` на ${p(e.target)}` : ''}`;
+    case 'combatItem': return `${p(e.player)} играет «${logCard(e.card)}»${e.target != null && typeof e.target === 'string' ? ` на ${p(e.target)}` : ''}`;
     case 'combatTotals': return `Итог стычки: атака ${e.att} — защита ${e.def}`;
     case 'combatResult': return e.winner ? `Победил ${p(e.winner)}` : 'Ничья';
     case 'tieDraw': return `${p(e.player)} берёт карту из колоды (ничья)`;
@@ -61,22 +61,22 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'declare': return `${p(e.player)} объявляет победу! Союзники: ${e.allies.map(p).join(', ') || 'нет'}; предметы у: ${e.items.map(p).join(', ')}`;
     case 'gameOver': return `ПАРТИЯ ОКОНЧЕНА. ${e.winner ? 'Победила ' + orgName(e.winner) : 'Без победителя'} (${REASONS[e.reason] ?? e.reason})`;
     // личный журнал
-    case 'setup': return `Вам раздали: принадлежность ${orgName(e.affiliation)}, профессия «${profName(e.profession)}», багаж: ${e.hand.map(cardName).join(', ')}`;
-    case 'drew': return `Вы взяли из колоды: ${cardName(e.card)}`;
-    case 'received': return `Вы получили «${cardName(e.card)}» от ${p(e.from)}`;
-    case 'lostCard': return `${p(e.to)} забрал у вас «${cardName(e.card)}»`;
-    case 'stole': return `Вы украли у ${p(e.from)}: ${cardName(e.card)}`;
-    case 'stolen': return `${p(e.by)} украл у вас «${cardName(e.card)}»`;
+    case 'setup': return `Вам раздали: принадлежность ${orgName(e.affiliation)}, профессия «${profName(e.profession)}», багаж: ${e.hand.map(logCard).join(', ')}`;
+    case 'drew': return `Вы взяли из колоды: ${logCard(e.card)}`;
+    case 'received': return `Вы получили «${logCard(e.card)}» от ${p(e.from)}`;
+    case 'lostCard': return `${p(e.to)} забрал у вас «${logCard(e.card)}»`;
+    case 'stole': return `Вы украли у ${p(e.from)}: ${logCard(e.card)}`;
+    case 'stolen': return `${p(e.by)} украл у вас «${logCard(e.card)}»`;
     case 'newProfession': return `Ваша новая профессия: ${profName(e.profession)}`;
     case 'newAffiliation': return `Ваша принадлежность теперь: ${orgName(e.affiliation)}`;
     case 'sawAffiliation': return `Вы узнали: ${p(e.player)} — ${orgName(e.affiliation)}`;
-    case 'sawHand': return `Багаж ${p(e.player)}: ${e.cards.map(cardName).join(', ') || 'пусто'}${e.hiddenOne ? ' (+1 спрятана Шкатулкой)' : ''}`;
+    case 'sawHand': return `Багаж ${p(e.player)}: ${e.cards.map(logCard).join(', ') || 'пусто'}${e.hiddenOne ? ' (+1 спрятана Шкатулкой)' : ''}`;
     case 'sawInfo': return `Вы узнали: ${p(e.player)} — ${orgName(e.affiliation)}, профессия «${profName(e.profession)}»`;
-    case 'sawDeck': return `Колода багажа сверху вниз: ${e.cards.map(cardName).join(', ')}`;
+    case 'sawDeck': return `Колода багажа сверху вниз: ${e.cards.map(logCard).join(', ')}`;
     case 'sawProfessions': return `Вы посмотрели профессии: ${e.professions.map(profName).join(', ')}`;
-    case 'sawTradeCards': return `Карты в обмене: ${e.cards.map(cardName).join(', ')}`;
-    case 'sawRevolution': return `Революция, вам отдали: ${e.cards.map((c: E) => `${cardName(c.card)} (от ${p(c.from)})`).join(', ')}`;
-    case 'hammerDestroyed': return `Молот уничтожил ваш предмет «${cardName(e.card)}»`;
+    case 'sawTradeCards': return `Карты в обмене: ${e.cards.map(logCard).join(', ')}`;
+    case 'sawRevolution': return `Революция, вам отдали: ${e.cards.map((c: E) => `${logCard(c.card)} (от ${p(c.from)})`).join(', ')}`;
+    case 'hammerDestroyed': return `Молот уничтожил ваш предмет «${logCard(e.card)}»`;
     case 'bribed': return `Вас подкупил ${p(e.by)} (Взятка)`;
     case 'bribedOther': return `Вы подкупили ${p(e.who)} (Взятка)`;
     case 'bribePaid': return 'Взятка отработана';
