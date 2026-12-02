@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyTimeout } from '../src/engine';
-import { P, act, attack, hand, lastLog, okAll, pl, priv, reject, scenario, uid } from './helpers';
+import { P, act, attack, hand, lastLog, okAll, pl, priv, reject, scenario, uid , declareAttack } from './helpers';
 
 const totals = (s: any) => (s.prompt!.public as any).totals;
 const opts = (s: any, pid: string) => ((s.prompt!.private[pid] as any)?.options ?? []) as any[];
@@ -218,7 +218,7 @@ describe('Стычка (спецификация 5)', () => {
 
   it('Священник отменяет стычку, атакующий с 2+ картами отдаёт одну', () => {
     let s = scenario({ players: [{ hand: ['dagger', 'net'] }, { hand: ['rum'] }, { hand: ['whip'], prof: 'priest' }, { hand: ['hammer'] }] });
-    s = act(s, P(0), { type: 'attack', target: P(1) });
+    s = declareAttack(s, P(0), P(1));
     expect((s.prompt!.private[P(2)] as any).priest).toBe(true);
     s = act(s, P(2), { type: 'playProfession' });
     s = okAll(s);
@@ -230,7 +230,7 @@ describe('Стычка (спецификация 5)', () => {
 
   it('Священник: у атакующего одна карта — ничего не отдаёт', () => {
     let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'] }, { hand: ['whip'], prof: 'priest' }, { hand: ['hammer'] }] });
-    s = act(s, P(0), { type: 'attack', target: P(1) });
+    s = declareAttack(s, P(0), P(1));
     s = act(s, P(2), { type: 'playProfession' });
     s = okAll(s);
     expect(s.prompt?.kind).toBe('turn');
@@ -314,8 +314,34 @@ describe('Стычка (спецификация 5)', () => {
 
   it('решение 6.4: таймаут поддержки — не участвует', () => {
     let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
-    s = act(s, P(0), { type: 'attack', target: P(1) });
+    s = declareAttack(s, P(0), P(1));
     s = applyTimeout(s);
     expect(lastLog(s, 'support')).toMatchObject({ player: P(2), side: 'none' });
+  });
+
+  it('решение 7.12: защищающийся играет Священника до любой поддержки', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'net'] }, { hand: ['rum'], prof: 'priest' }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'attack', target: P(1) });
+    expect(s.prompt?.kind).toBe('defenderPriest');
+    expect(s.prompt?.players).toEqual([P(1)]);
+    s = act(s, P(1), { type: 'playProfession' });
+    s = okAll(s); // окно Рома
+    expect(s.prompt?.kind).toBe('priestGive');
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(0), 'net') });
+    expect(hand(s, P(1))).toEqual(['net', 'rum']);
+    expect(lastLog(s, 'support')).toBeUndefined();
+  });
+
+  it('решение 7.12: запрос получает любой защищающийся (не выдаёт, есть ли Священник); Ром отменяет — идёт поддержка', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'rum'] }, { hand: ['net'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'attack', target: P(1) });
+    expect(s.prompt?.kind).toBe('defenderPriest');
+    expect((s.prompt!.private[P(1)] as any).priest).toBe(false);
+    reject(s, P(1), { type: 'playProfession' });
+    let t = scenario({ players: [{ hand: ['dagger', 'rum'] }, { hand: ['net'], prof: 'priest' }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    t = act(t, P(0), { type: 'attack', target: P(1) });
+    t = act(t, P(1), { type: 'playProfession' });
+    t = act(t, P(0), { type: 'playItem', uid: uid(t, P(0), 'rum') });
+    expect(t.prompt?.kind).toBe('support');
   });
 });

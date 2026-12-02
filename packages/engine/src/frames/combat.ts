@@ -57,7 +57,7 @@ export function startCombat(s: GameState, att: PlayerId, def: PlayerId): void {
     t: 'combat',
     att,
     def,
-    step: 'support',
+    step: 'defPriest',
     queue: playersAfter(s, def).filter((p) => p !== att && p !== def),
     supporters: [] as { p: PlayerId; side: Side }[],
     removed: [] as PlayerId[],
@@ -457,6 +457,14 @@ function cleanup(s: GameState, f: Frame): void {
 export const combatHandler: FrameHandler = {
   run(s, f) {
     switch (f.step) {
+      case 'defPriest': {
+        // Решение 7.12: защищающийся может сыграть Священника до любой поддержки.
+        // Запрос получает всегда, чтобы не выдавать, есть ли у него Священник.
+        const d = f.def as PlayerId;
+        const priest = player(s, d).profession.id === 'priest' && professionAvailable(s, d, 'priest');
+        setPrompt(s, f, 'defenderPriest', [d], 'reaction', { attacker: f.att, defender: d }, { [d]: { priest } });
+        return;
+      }
       case 'support': {
         if (f.duel) f.queue = [];
         const next = f.queue[0];
@@ -562,6 +570,15 @@ export const combatHandler: FrameHandler = {
 
   input(s, f, pid, a: Action) {
     switch (f.step) {
+      case 'defPriest': {
+        f.step = 'support';
+        delete f.tid;
+        if (a.type === 'ok') return;
+        check(a.type === 'playProfession', 'Нажмите «Ок» или сыграйте Священника');
+        check(player(s, pid).profession.id === 'priest' && professionAvailable(s, pid, 'priest'), 'У вас нет доступного Священника');
+        startProfession(s, pid, {}, 'combat'); // если Ром отменит — идёт обычная поддержка
+        return;
+      }
       case 'support': {
         const ch = supportChoices(s, f, pid);
         if (a.type === 'playProfession') {
@@ -691,6 +708,8 @@ export const combatHandler: FrameHandler = {
   timeout(s, f) {
     const P = s.prompt!.players;
     switch (f.step) {
+      case 'defPriest':
+        return [{ pid: P[0], action: { type: 'ok' } }];
       case 'support': {
         const ch = supportChoices(s, f, P[0]);
         // Решение 6.4: не участвует; подкупленный — за подкупившего.

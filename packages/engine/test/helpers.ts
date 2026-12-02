@@ -144,10 +144,17 @@ export function priv(s: GameState, pid: PlayerId, type: string) {
 
 /** Атака: все в очереди поддержки выбирают по списку (по умолчанию «не участвую»). */
 export function attack(s: GameState, att: PlayerId, def: PlayerId, support: Record<PlayerId, 'att' | 'def' | 'none'> = {}): GameState {
-  s = act(s, att, { type: 'attack', target: def });
+  s = declareAttack(s, att, def);
   while (s.prompt?.kind === 'support') {
     const who = s.prompt.players[0];
     s = act(s, who, { type: 'support', side: support[who] ?? 'none' });
   }
+  return s;
+}
+
+/** Объявить атаку и пропустить запрос «Священник защищающегося». */
+export function declareAttack(s: GameState, att: PlayerId, def: PlayerId): GameState {
+  s = act(s, att, { type: 'attack', target: def });
+  if (s.prompt?.kind === 'defenderPriest') s = act(s, def, { type: 'ok' });
   return s;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyTimeout } from '../src/engine';
 import { victoryCount } from '../src/state';
 import { getPlayerView } from '../src/view';
-import { P, act, attack, hand, lastLog, okAll, pl, priv, reject, scenario, uid } from './helpers';
+import { P, act, attack, hand, lastLog, okAll, pl, priv, reject, scenario, uid , declareAttack } from './helpers';
 
 const giveBribe = (extra: any = {}) => {
   // p0 отдаёт Взятку p2 в обмене.
@@ -36,7 +36,7 @@ describe('Взятка (спецификация 6, решения 3.8)', () => 
   it('подкупленный обязан поддержать подкупившего; после оплаченной стычки Взятка — обычная карта', () => {
     let s = giveBribe();
     // Ход p1: атакует p0 (подкупившего). p2 обязан встать за защиту.
-    s = act(s, P(1), { type: 'attack', target: P(0) });
+    s = declareAttack(s, P(1), P(0));
     expect(s.prompt?.players).toEqual([P(2)]);
     expect((s.prompt!.private[P(2)] as any).sides).toEqual(['def']);
     s = act(s, P(2), { type: 'support', side: 'def' });
@@ -107,7 +107,7 @@ describe('Взятка (спецификация 6, решения 3.8)', () => 
 
   it('решение 6.4: по таймауту поддержки подкупленный встаёт за подкупившего', () => {
     let s = giveBribe();
-    s = act(s, P(1), { type: 'attack', target: P(0) });
+    s = declareAttack(s, P(1), P(0));
     s = applyTimeout(s);
     expect(lastLog(s, 'support')).toMatchObject({ player: P(2), side: 'def' });
   });
@@ -121,7 +121,7 @@ describe('Ход', () => {
     s = act(s, P(0), { type: 'pass' });
     expect((s.prompt!.private[P(0)] as any).step).toBe('action');
     expect((s.prompt!.private[P(0)] as any).canPlayProfession).toBe(false);
-    s = act(s, P(0), { type: 'attack', target: P(1) });
+    s = declareAttack(s, P(0), P(1));
     while (s.prompt?.kind !== 'turn') {
       const w = s.prompt!.players[0];
       s = s.prompt!.kind === 'window' ? act(s, w, { type: 'ok' }) : s.prompt!.kind === 'support' ? act(s, w, { type: 'support', side: 'none' }) : act(s, w, { type: 'choose', value: 'info' });

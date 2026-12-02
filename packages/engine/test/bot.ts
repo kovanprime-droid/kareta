@@ -71,6 +71,8 @@ export function randomAction(s: GameState, pid: PlayerId, r: () => number): Acti
       while (uids.length < priv.count) uids.push(legal.splice(Math.floor(r() * legal.length), 1)[0]);
       return { type: 'respond', uids };
     }
+    case 'defenderPriest':
+      return priv.priest && r() < 0.3 ? { type: 'playProfession' } : { type: 'ok' };
     case 'support': {
       if (priv.priest && r() < 0.3) return { type: 'playProfession' };
       return { type: 'support', side: pickOf(r, priv.sides) };
