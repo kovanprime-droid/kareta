@@ -130,6 +130,21 @@ describe('Ход', () => {
     expect((s.prompt!.private[P(0)] as any).canPlayProfession).toBe(true);
   });
 
+  it('решение 8.2: делать нечего — ход заканчивается сам', () => {
+    // 4 игрока: карты принадлежности на столе нет, Магистра не объявить; профессия не «в свой ход».
+    let s = scenario({ players: [{ hand: ['net'], prof: 'grand_master' }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'pass' });
+    expect(s.currentPlayer).toBe(P(1));
+    expect(lastLog(s, 'turnEnd')).toMatchObject({ player: P(0) });
+  });
+
+  it('решение 8.2: есть профессия конца хода — ход ждёт игрока', () => {
+    let s = scenario({ players: [{ hand: ['net'], prof: 'spy' }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'pass' });
+    expect(s.currentPlayer).toBe(P(0));
+    expect((s.prompt!.private[P(0)] as any).step).toBe('end');
+  });
+
   it('Магистр делает два разных действия', () => {
     let s = scenario({ players: [{ hand: ['net', 'dagger'] }, { hand: ['rum'] }, { hand: ['whip'] }], magister: 0, table: 'A' });
     s = act(s, P(0), { type: 'pass' });
