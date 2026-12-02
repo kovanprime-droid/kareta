@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { artUrl } from './art';
 import { cardCategory, cardName, cardText, profName, profText } from './names';
 
 const CAT_ICON: Record<string, string> = {
@@ -36,6 +37,7 @@ export function GameCard({
   const cat = prof ? 'prof' : cardCategory(id);
   const name = prof ? profName(id) : cardName(id);
   const text = prof ? profText(id) : cardText(id);
+  const art = artUrl(id);
   return (
     <div
       className={`gcard ${size} cat-${cat}${selected ? ' sel' : ''}${dim ? ' dim' : ''}${onClick ? ' clickable' : ''} ${className}`}
@@ -45,9 +47,10 @@ export function GameCard({
       style={style}
     >
       <div className="gc-top">
-        <span className="gc-icon">{CAT_ICON[cat] ?? '•'}</span>
+        {!art && <span className="gc-icon">{CAT_ICON[cat] ?? '•'}</span>}
         <span className="gc-name">{name}</span>
       </div>
+      {art && <div className="gc-art" style={{ backgroundImage: `url(${art})` }} />}
       {size !== 'sm' && text && <div className="gc-text">{text}</div>}
     </div>
   );
