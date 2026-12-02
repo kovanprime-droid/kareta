@@ -1,6 +1,6 @@
 // Стол: лобби + партия + таймеры. Без сети, чтобы проверять автотестами.
 import { randomInt } from 'node:crypto';
-import { abandonGame, applyAction, applyTimeout, createGame, getPlayerView } from '@kareta/engine';
+import { abandonGame, applyAction, applyTimeout, characterIds, createGame, getPlayerView } from '@kareta/engine';
 import type { Action, GameState, PlayerView } from '@kareta/engine';
 
 export interface Seat {
@@ -8,13 +8,15 @@ export interface Seat {
   name: string;
   key: string;
   connected: boolean;
+  /** Выбранная в лобби аватарка (персонаж). Нет — случайная при старте. */
+  characterId?: string;
 }
 
 export interface TableView {
   you: string;
   phase: 'lobby' | 'game';
   host: string | null;
-  seats: { id: string; name: string; connected: boolean }[];
+  seats: { id: string; name: string; connected: boolean; characterId?: string }[];
   timersOn: boolean;
   game: PlayerView | null;
   /** Когда истечёт текущий таймер (мс от эпохи сервера), если он идёт. */
@@ -102,7 +104,7 @@ export class Table {
     const prev = this.state;
     this.timersOn = !!timersOn;
     this.state = createGame({
-      players: this.seats.map((s) => ({ id: s.id, name: s.name })),
+      players: this.seats.map((s) => ({ id: s.id, name: s.name, characterId: s.characterId })),
       seed: randomInt(1, 2 ** 31 - 1),
       // Следующая партия: места сохраняются, первым ходит объявивший победу.
       shuffleSeats: prev === null,
@@ -114,6 +116,21 @@ export class Table {
       this.seats.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     }
     this.syncTimer();
+    return null;
+  }
+
+  /** Выбор аватарки в лобби (или между партиями). null — снять выбор. */
+  chooseAvatar(seatId: string, characterId: string | null): string | null {
+    const seat = this.seats.find((s) => s.id === seatId);
+    if (!seat) return 'Вас нет за столом';
+    if (this.state && this.state.status === 'playing') return 'Аватарку можно выбрать только до начала партии';
+    if (characterId === null) {
+      delete seat.characterId;
+      return null;
+    }
+    if (!characterIds().includes(characterId)) return 'Нет такой аватарки';
+    if (this.seats.some((s) => s !== seat && s.characterId === characterId)) return 'Эту аватарку уже выбрал другой игрок';
+    seat.characterId = characterId;
     return null;
   }
 
@@ -218,7 +235,7 @@ export class Table {
       you: seatId,
       phase: this.state ? 'game' : 'lobby',
       host: this.host,
-      seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected })),
+      seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected, characterId: s.characterId })),
       timersOn: this.timersOn,
       game: this.state && inGame ? getPlayerView(this.state, seatId) : null,
       deadline: this.deadline,

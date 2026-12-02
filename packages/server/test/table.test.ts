@@ -57,6 +57,22 @@ describe('стол: лобби и вход', () => {
     expect(t.state?.players).toHaveLength(3);
   });
 
+  it('выбор аватарки: занятую взять нельзя, выбор уходит в партию, остальным случайная', () => {
+    const { t } = table3();
+    const [a, b, v] = t.seats;
+    expect(t.chooseAvatar(a.id, 'char_3')).toBeNull();
+    expect(t.chooseAvatar(b.id, 'char_3')).toMatch(/другой игрок/);
+    expect(t.chooseAvatar(b.id, 'char_99')).toMatch(/Нет такой/);
+    expect(t.chooseAvatar(b.id, 'char_14')).toBeNull();
+    expect(t.viewFor(a.id).seats.find((s) => s.id === a.id)?.characterId).toBe('char_3');
+    t.start(t.host!, false);
+    const ch = (id: string) => t.state!.players.find((p) => p.id === id)!.characterId;
+    expect(ch(a.id)).toBe('char_3');
+    expect(ch(b.id)).toBe('char_14');
+    expect(ch(v.id)).toMatch(/^char_\d+$/);
+    expect(t.chooseAvatar(a.id, 'char_5')).toMatch(/до начала партии/);
+  });
+
   it('во время партии новый ник не пускают, а отключившийся возвращается по нику', () => {
     const { t } = table3();
     t.start(t.host!, false);
