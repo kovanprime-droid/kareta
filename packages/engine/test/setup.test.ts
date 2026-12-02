@@ -50,6 +50,7 @@ describe('Подготовка партии (спецификация 2)', () =>
     expect(s.players.map((p) => p.id)).toEqual(['a', 'b', 'c', 'd']);
     expect(s.currentPlayer).toBe('c');
     expect(s.prompt?.kind).toBe('turn');
+    expect(s.config.timers).toEqual({ turn: 90, tradeResponse: 30, support: 20, reaction: 15, choice: 60 });
   });
 
   it('персонаж из лобби сохраняется, остальным — случайные свободные (решение 2.5)', () => {

@@ -8,7 +8,7 @@ export const DEFAULT_TIMERS: Record<TimerKind, number> = {
   tradeResponse: 30,
   support: 20,
   reaction: 15,
-  choice: 30,
+  choice: 60, // решение 7.8
 };
 
 /** Принадлежности в игре по числу игроков (спецификация, раздел 2). */

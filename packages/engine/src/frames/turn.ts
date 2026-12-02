@@ -29,9 +29,8 @@ export function setTurnStep(f: Frame, step: string): void {
   delete f.tid;
 }
 
-/** Завершить действие: у Магистра может остаться второе. endNow — ход «заканчивается» досрочно. */
-export function finishAction(f: Frame, endNow = false): void {
-  if (endNow) f.actionsLeft = 0;
+/** Завершить действие: у Магистра может остаться второе. */
+export function finishAction(f: Frame): void {
   setTurnStep(f, f.actionsLeft > 0 ? 'action' : 'end');
 }
 

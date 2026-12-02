@@ -27,7 +27,6 @@ import {
 } from '../state';
 import { Action, Card, Frame, GameState, PlayerId } from '../types';
 import { startProfession } from './profession';
-import { finishAction, turnFrame } from './turn';
 
 function limboCard(s: GameState, uid: string): { card: Card; owner: PlayerId } {
   const l = s.limbo.find((x) => x.card.uid === uid);
@@ -139,7 +138,7 @@ function tradeCards(s: GameState, f: Frame): { uid: string; id: string; owner: P
 function refuse(s: GameState, f: Frame, reason: string): void {
   limboToOwner(s, f.offered);
   addLog(s, { type: 'tradeRefused', from: f.offerer, to: f.partner, reason });
-  finishAction(turnFrame(s), true); // решение 3.4: ход предложившего заканчивается
+  // Решения 3.4 и 7.1: действие предложившего закончено; второе действие Магистра сохраняется.
   pop(s, f);
 }
 
@@ -154,31 +153,26 @@ function canIntervene(s: GameState, f: Frame, pid: PlayerId): string | null {
   return null;
 }
 
-// Допустимые распределения Перекупщика: кто сколько получает.
-function resellerCounts(f: Frame): { offerer: number; partner: number; reseller: number }[] {
-  if (f.response.length === 2) {
-    return [
-      { offerer: 2, partner: 1, reseller: 1 },
-      { offerer: 1, partner: 1, reseller: 2 },
-    ];
-  }
-  return [{ offerer: 1, partner: 1, reseller: 1 }];
-}
-
+// Перекупщик (решение 7.11): две карты Мародёра — один «пакет», он уходит целиком к одному игроку.
+// Каждый из трёх участников получает ровно одну «единицу» (карту или пакет), ни одна не возвращается владельцу.
 function validResellerAssign(s: GameState, f: Frame, value: any): boolean {
   if (!value || typeof value !== 'object') return false;
-  const cards = tradeCards(s, f);
   const r = f.reseller.player;
-  const count = { offerer: 0, partner: 0, reseller: 0 } as Record<string, number>;
-  for (const c of cards) {
-    const to = value[c.uid];
-    if (to === c.owner) return false; // ни одна карта не возвращается владельцу
-    if (to === f.offerer) count.offerer++;
-    else if (to === f.partner) count.partner++;
-    else if (to === r) count.reseller++;
-    else return false;
+  const units: { uids: string[]; owner: PlayerId }[] = [
+    { uids: [f.offered], owner: f.offerer },
+    { uids: [...f.response], owner: f.partner },
+    { uids: [f.reseller.card], owner: r },
+  ];
+  const got = new Set<PlayerId>();
+  for (const u of units) {
+    const to = value[u.uids[0]];
+    if (!u.uids.every((x) => value[x] === to)) return false; // пакет не делится
+    if (to === u.owner) return false;
+    if (to !== f.offerer && to !== f.partner && to !== r) return false;
+    if (got.has(to)) return false;
+    got.add(to);
   }
-  return resellerCounts(f).some((x) => x.offerer === count.offerer && x.partner === count.partner && x.reseller === count.reseller);
+  return got.size === 3;
 }
 
 /** Все допустимые распределения Перекупщика (для таймаута и тестов). */
@@ -358,7 +352,7 @@ export const tradeHandler: FrameHandler = {
         if (f.reseller.step === 'add') {
           setPrompt(s, f, 'resellerAdd', [r], 'choice', { player: r }, { [r]: see });
         } else {
-          setPrompt(s, f, 'resellerAssign', [r], 'choice', { player: r }, { [r]: { ...see, counts: resellerCounts(f) } });
+          setPrompt(s, f, 'resellerAssign', [r], 'choice', { player: r }, { [r]: { ...see, marauderPackage: f.response.length === 2 ? [...f.response] : null } });
         }
         return;
       }

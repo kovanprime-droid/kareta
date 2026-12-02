@@ -28,7 +28,6 @@ import {
 } from '../state';
 import { Action, Frame, GameState, PlayerId, Side } from '../types';
 import { startProfession } from './profession';
-import { finishAction, turnFrame } from './turn';
 
 export interface Entry {
   eid: number;
@@ -452,7 +451,7 @@ function cleanup(s: GameState, f: Frame): void {
   }
   addLog(s, { type: 'combatEnd' });
   pop(s, f);
-  if (f.endNow) finishAction(turnFrame(s), true);
+  // Решение 7.1: «ход заканчивается» (Врач, Священник) = заканчивается действие; второе действие Магистра сохраняется.
 }
 
 export const combatHandler: FrameHandler = {

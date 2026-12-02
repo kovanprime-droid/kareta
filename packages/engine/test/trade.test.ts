@@ -30,6 +30,16 @@ describe('Обмен (спецификация 4)', () => {
     expect((s.stack[0] as any).step).toBe('end');
   });
 
+  it('решение 7.1: после отказа Магистр сохраняет второе действие', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'gloves'] }, { hand: ['whip'] }, { hand: ['rum'] }], magister: 0, table: 'A' });
+    s.players[0].affiliation = 'A';
+    s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger') });
+    s = act(s, P(1), { type: 'refuse' });
+    expect((s.prompt!.private[P(0)] as any).step).toBe('action');
+    expect((s.prompt!.private[P(0)] as any).mainActions).not.toContain('trade');
+    expect((s.prompt!.private[P(0)] as any).mainActions).toContain('pass');
+  });
+
   it('обязательные к принятию карты нельзя отклонить', () => {
     for (const id of ['chaplet', 'brick', 'black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']) {
       let s = four([[id, 'gloves'], ['whip'], ['rum'], ['hammer']]);
@@ -281,5 +291,28 @@ describe('Обменные свойства', () => {
     expect(s.prompt?.players).toEqual([P(2)]);
     s = act(s, P(2), { type: 'choose', value: { use: true } });
     expect(priv(s, P(2), 'sawAffiliation')).toMatchObject({ player: P(1) });
+  });
+
+  it('решение 7.11: Перекупщик и Мародёр — две карты Мародёра идут одним пакетом', () => {
+    let s = scenario({
+      players: [{ hand: ['dagger', 'net'], prof: 'marauder' }, { hand: ['gloves', 'whip', 'rum'] }, { hand: ['monocle', 'hammer'], prof: 'reseller' }, { hand: ['lock', 'will'] }],
+    });
+    s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), marauder: true });
+    s = okAll(s);
+    s = act(s, P(1), { type: 'respond', uids: [uid(s, P(1), 'gloves'), uid(s, P(1), 'whip')] });
+    s = act(s, P(2), { type: 'playProfession' });
+    s = okAll(s);
+    s = act(s, P(2), { type: 'choose', value: uid(s, P(2), 'monocle') });
+    const cards = (s.prompt!.private[P(2)] as any).cards as { uid: string; id: string }[];
+    const u = (id: string) => cards.find((c) => c.id === id)!.uid;
+    // Пакет делить нельзя.
+    reject(s, P(2), { type: 'choose', value: { [u('dagger')]: P(1), [u('gloves')]: P(2), [u('whip')]: P(0), [u('monocle')]: P(0) } });
+    // Пакет — Перекупщику, Кинжал — партнёру, Монокль — Мародёру.
+    s = act(s, P(2), { type: 'choose', value: { [u('dagger')]: P(1), [u('gloves')]: P(2), [u('whip')]: P(2), [u('monocle')]: P(0) } });
+    s = okAll(s);
+    while (s.prompt?.kind === 'tradeEffect') s = act(s, s.prompt.players[0], { type: 'choose', value: { use: false } });
+    expect(hand(s, P(0))).toEqual(['monocle', 'net']);
+    expect(hand(s, P(1))).toEqual(['dagger', 'rum']);
+    expect(hand(s, P(2))).toEqual(['gloves', 'hammer', 'whip']);
   });
 });
