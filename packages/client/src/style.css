@@ -162,3 +162,25 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .reveal-body .gcard.lg .gc-name { font-size: 17px; }
 .reveal-body .gcard.lg .gc-text { font-size: 13px; }
 .orgname { font-size: 30px; font-family: Georgia, serif; color: var(--gold); font-weight: bold; padding: 18px 24px; border: 2px solid var(--gold); border-radius: 10px; margin-top: 4px; }
+
+/* ---------- Увеличение при наведении ---------- */
+.preview { position: fixed; z-index: 100; pointer-events: none; animation: pop .1s ease-out; }
+.preview .gcard { width: 220px; height: auto; min-height: 300px; padding: 12px; border-width: 4px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.8); }
+.preview .gc-icon { font-size: 30px; }
+.preview .gcard.lg .gc-name { font-size: 20px; }
+.preview .gcard.lg .gc-text { font-size: 15px; line-height: 1.35; overflow: visible; }
+
+/* ---------- Перетаскивание ---------- */
+.dragslot { cursor: grab; }
+.dragslot.dragging { opacity: .4; }
+
+/* ---------- Стрелки ---------- */
+.arrow { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: visible; }
+.arrow line { stroke-width: 5; stroke-linecap: round; }
+.arrow.att .head { fill: #e0634f; }
+.arrow.trade .head { fill: #6fa3dc; }
+.arrow.att line { stroke: #e0634f; }
+.arrow.trade line { stroke: #6fa3dc; }
+.arrowicon { position: absolute; transform: translate(-50%, -50%); z-index: 3; pointer-events: none; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; border: 2px solid #fff; }
+.arrowicon.att { background: #a5463c; }
+.arrowicon.trade { background: #3f6f9e; }

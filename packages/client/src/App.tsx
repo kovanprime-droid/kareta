@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
-import { CardBack, GameCard } from './ui';
+import { CardBack, CardPreview, GameCard } from './ui';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
 
@@ -184,6 +184,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   return (
     <>
       <Reveal g={g} nm={nm} />
+      <CardPreview />
       {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
       <div className="board">
         <div className="tablearea">
@@ -203,6 +204,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
                 />
               );
             })}
+            <Arrow g={g} angle={angle} />
             <div className="center">
               <TableInfo g={g} nm={nm} />
               {c && <Combat g={g} nm={nm} angle={angle} />}
@@ -230,6 +232,54 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
           <Me g={g} nm={nm} />
         </div>
         <Log g={g} nm={nm} />
+      </div>
+    </>
+  );
+}
+
+/** Двойная стрелка между участниками обмена или стычки: дугой вдоль края стола, чтобы не закрывать центр. */
+function Arrow({ g, angle }: { g: PlayerView; angle: Map<string, number> }) {
+  const c = g.combat as any;
+  const pair: [string, string, string] | null = c ? [c.attacker, c.defender, '⚔'] : g.trade ? [g.trade.offerer, g.trade.partner, '⇄'] : null;
+  if (!pair) return null;
+  let a1 = angle.get(pair[0]) ?? 0;
+  let a2 = angle.get(pair[1]) ?? 0;
+  let span = a2 - a1;
+  while (span > Math.PI) span -= 2 * Math.PI;
+  while (span < -Math.PI) span += 2 * Math.PI;
+  const gap = Math.sign(span) * Math.min(0.32, Math.abs(span) / 3.5);
+  a1 += gap;
+  span -= 2 * gap;
+  const R = 0.9;
+  const N = 14;
+  const pts = Array.from({ length: N + 1 }, (_, i) => {
+    const a = a1 + (span * i) / N;
+    return [50 + 50 * R * Math.cos(a), 50 + 50 * R * Math.sin(a)];
+  });
+  const mid = a1 + span / 2;
+  const kind = c ? 'att' : 'trade';
+  return (
+    <>
+      <svg className={'arrow ' + kind} width="100%" height="100%">
+        <defs>
+          <marker id={'ah-' + kind} viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className="head" />
+          </marker>
+        </defs>
+        {pts.slice(1).map(([x, y], i) => (
+          <line
+            key={i}
+            x1={`${pts[i][0]}%`}
+            y1={`${pts[i][1]}%`}
+            x2={`${x}%`}
+            y2={`${y}%`}
+            markerStart={i === 0 ? `url(#ah-${kind})` : undefined}
+            markerEnd={i === N - 1 ? `url(#ah-${kind})` : undefined}
+          />
+        ))}
+      </svg>
+      <div className={'arrowicon ' + kind} style={{ left: `${50 + 45 * Math.cos(mid)}%`, top: `${50 + 45 * Math.sin(mid)}%` }}>
+        {pair[2]}
       </div>
     </>
   );
@@ -380,6 +430,14 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
 
 function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   const m = g.me;
+  // Порядок карт в руке — только у вас в браузере: перетаскивайте карты мышью.
+  const [order, setOrder] = useState<string[]>([]);
+  const [drag, setDrag] = useState<string | null>(null);
+  const pos = (u: string) => {
+    const i = order.indexOf(u);
+    return i < 0 ? Infinity : i;
+  };
+  const ordered = [...m.hand].sort((a, b) => pos(a.uid) - pos(b.uid));
   return (
     <div className="mine-area">
       <div className="mestatus">
@@ -400,8 +458,27 @@ function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
           </div>
         </div>
         <div className="handcards">
-          {m.hand.map((c) => (
-            <GameCard key={c.uid} id={c.id} />
+          {ordered.map((c) => (
+            <div
+              key={c.uid}
+              draggable
+              className={'dragslot' + (drag === c.uid ? ' dragging' : '')}
+              onDragStart={(e) => {
+                setDrag(c.uid);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragEnd={() => setDrag(null)}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (drag && drag !== c.uid) {
+                  const ids = ordered.map((x) => x.uid).filter((u) => u !== drag);
+                  ids.splice(ids.indexOf(c.uid) + (ordered.findIndex((x) => x.uid === drag) < ordered.findIndex((x) => x.uid === c.uid) ? 1 : 0), 0, drag);
+                  setOrder(ids);
+                }
+              }}
+            >
+              <GameCard id={c.id} />
+            </div>
           ))}
           {m.hand.length === 0 && <span className="hint">У вас нет карт багажа</span>}
         </div>
