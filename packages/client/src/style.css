@@ -207,7 +207,8 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 /* ---------- Выбор аватарки ---------- */
 .avatars { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
 .avatarbtn { position: relative; width: 60px; height: 84px; padding: 0; border-radius: 8px; border: 2px solid var(--line); background: #3a2d24 center / cover no-repeat; color: var(--ink); font-size: 18px; font-weight: bold; overflow: hidden; }
-.avatarbtn:hover:not(:disabled) { border-color: var(--gold); background-color: #4a3a2e; }
+.avatarbtn:hover:not(:disabled) { border-color: var(--gold); box-shadow: 0 0 8px rgba(216,178,90,.6); background-color: #3a2d24; background-size: cover; background-position: center; background-repeat: no-repeat; }
+.avatarbtn.sel:hover:not(:disabled) { background-color: #4a3a2e; }
 .avatarbtn.sel { border: 3px solid var(--gold); box-shadow: 0 0 10px rgba(216,178,90,.7); background-color: #4a3a2e; }
 .avatarbtn.taken { opacity: .35; }
 .avatarbtn .owner { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; font-weight: normal; background: rgba(0,0,0,.7); padding: 1px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
