@@ -201,3 +201,10 @@ export function ConfirmButton({ children, onConfirm, disabled }: { children: Rea
     </span>
   );
 }
+
+/** Аватарка персонажа: char_N.jpg — сторона с мечом, char_N_back.jpg — сторона со щитом. Нет файла — ничего не показываем. */
+export function Avatar({ id, shield }: { id: string; shield?: boolean }) {
+  const art = (shield && artUrl(id + '_back')) || artUrl(id);
+  if (!art) return null;
+  return <div className="avatar" style={{ backgroundImage: `url(${art})` }} title={shield ? 'щит' : 'меч'} />;
+}

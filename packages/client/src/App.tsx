@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
-import { CardBack, CardPreview, GameCard } from './ui';
+import { Avatar, CardBack, CardPreview, GameCard } from './ui';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
 
@@ -357,26 +357,29 @@ function Seat({
   const backs = Math.min(pl.handCount, 8);
   return (
     <div className={'seat' + (me ? ' me' : '') + (current ? ' current' : '') + (offline ? ' offline' : '')} style={style}>
-      <div className="seatname">
-        {current && '▶ '}
-        {pl.name}
-        {me && ' (вы)'}
-        {pl.isMagister && ' 👑'}
-        {waiting && <span title="Ждём решения"> ⏳</span>}
-      </div>
-      {!me && (
-        <div className="backs" title={`Карт в руке: ${pl.handCount}`}>
-          {Array.from({ length: backs }, (_, i) => (
-            <CardBack key={i} style={{ marginLeft: i ? -26 : 0 }} />
-          ))}
-          <span className="count">{pl.handCount}</span>
+      <Avatar id={pl.characterId} shield={!!role && role.startsWith('🛡')} />
+      <div className="seatbody">
+        <div className="seatname">
+          {current && '▶ '}
+          {pl.name}
+          {me && ' (вы)'}
+          {pl.isMagister && ' 👑'}
+          {waiting && <span title="Ждём решения"> ⏳</span>}
         </div>
-      )}
-      <div className="seatinfo">
-        {pl.profession ? <span className="profbadge" title={profText(pl.profession)}>⚜ {profName(pl.profession)}</span> : !me && <span className="hint">профессия скрыта</span>}
+        {!me && (
+          <div className="backs" title={`Карт в руке: ${pl.handCount}`}>
+            {Array.from({ length: backs }, (_, i) => (
+              <CardBack key={i} style={{ marginLeft: i ? -26 : 0 }} />
+            ))}
+            <span className="count">{pl.handCount}</span>
+          </div>
+        )}
+        <div className="seatinfo">
+          {pl.profession ? <span className="profbadge" title={profText(pl.profession)}>⚜ {profName(pl.profession)}</span> : !me && <span className="hint">профессия скрыта</span>}
+        </div>
+        {role && <div className="role">{role}</div>}
+        {offline && <div className="off">отключён</div>}
       </div>
-      {role && <div className="role">{role}</div>}
-      {offline && <div className="off">отключён</div>}
     </div>
   );
 }

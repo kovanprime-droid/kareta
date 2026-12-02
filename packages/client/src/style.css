@@ -191,3 +191,6 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .preview .gcard.hasart { width: 300px; height: 420px; min-height: 0; }
 .reveal-body .gcard.hasart.lg { height: 235px; }
 .gcard.back.hasart { background: center / cover no-repeat; border: none; }
+.seat:has(.avatar) { display: flex; gap: 8px; align-items: center; max-width: 220px; }
+.seatbody { min-width: 0; }
+.avatar { flex: none; width: 46px; height: 64px; border-radius: 6px; background: center / cover no-repeat; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
