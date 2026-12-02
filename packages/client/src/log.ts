@@ -1,0 +1,82 @@
+import { cardName, orgName, profName, sideName } from './names';
+
+type E = Record<string, any>;
+const REASONS: Record<string, string> = {
+  declared: 'победа объявлена верно',
+  declarerHasNoItem: 'у объявившего нет своего победного предмета',
+  blackPearl: 'у объявившего Чёрная жемчужина',
+  wrongAllies: 'союзники названы неверно',
+  wrongItemCount: 'названо неверное число предметов',
+  wrongItems: 'победные предметы указаны неверно',
+  magisterFailed: 'Магистр объявлен неверно',
+};
+
+/** Текст записи журнала. nm — имя игрока по id. */
+export function logText(e: E, nm: (id: string) => string): string {
+  const p = (id: any) => nm(String(id));
+  switch (e.type) {
+    // общий журнал
+    case 'turnStart': return `— Ход ${e.turn}: ходит ${p(e.player)} —`;
+    case 'turnEnd': return `${p(e.player)} заканчивает ход`;
+    case 'pass': return `${p(e.player)}: пропуск`;
+    case 'magisterClaim': return `${p(e.player)} объявляет себя Магистром. Карта на столе: ${orgName(e.tableOrg)}`;
+    case 'profession': {
+      let t = `${p(e.player)} вскрывает профессию «${profName(e.profession)}»`;
+      if (e.target) t += `, цель: ${p(e.target)}`;
+      if (e.kind) t += e.kind === 'affiliation' ? ' (смотрит принадлежность)' : ' (смотрит багаж)';
+      if (e.winner) t += `, победитель: ${e.winner === 'att' ? 'атакующий' : 'защищающийся'}`;
+      return t;
+    }
+    case 'professionChanged': return `${p(e.player)} меняет профессию`;
+    case 'rum': return `${p(e.player)} играет Ром и отменяет «${profName(e.cancels)}» игрока ${p(e.target)}`;
+    case 'parliamentEnds': return 'Действие Парламентёра закончилось';
+    case 'hammer': return `${p(e.player)} уничтожает свой предмет Молотом`;
+    case 'emptyHandDraw': return `${p(e.player)} берёт карту из колоды (пустая рука)`;
+    case 'handLimitGive': return `${p(e.from)} отдаёт лишнюю карту игроку ${p(e.to)}`;
+    case 'tradeOffer': return `${p(e.from)} предлагает обмен игроку ${p(e.to)}`;
+    case 'tradeAccepted': return `${p(e.to)} принимает обмен${e.forced ? ' (Дипломат угадал предмет)' : ''}`;
+    case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
+    case 'diplomatMiss': return `Дипломат не угадал: ${p(e.player)} показывает руку`;
+    case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
+    case 'tradeEffect': return `${p(e.player)} использует свойство «${cardName(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
+    case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по ходу' : 'против хода'}`;
+    case 'revolutionDone': return `Революция ${p(e.player)} завершена`;
+    case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}`;
+    case 'support': return `${p(e.player)}: ${e.side === 'none' ? 'не участвует' : 'за ' + sideName(e.side)}`;
+    case 'supportRemoved': return `${p(e.player)} снят со стычки`;
+    case 'supportFlipped': return `${p(e.player)} переходит на сторону атакующего`;
+    case 'combatItem': return `${p(e.player)} играет «${cardName(e.card)}»${e.target != null && typeof e.target === 'string' ? ` на ${p(e.target)}` : ''}`;
+    case 'combatTotals': return `Итог стычки: атака ${e.att} — защита ${e.def}`;
+    case 'combatResult': return e.winner ? `Победил ${p(e.winner)}` : 'Ничья';
+    case 'tieDraw': return `${p(e.player)} берёт карту из колоды (ничья)`;
+    case 'willGiven': return `${p(e.from)} отдаёт Завещание игроку ${p(e.to)}`;
+    case 'winnerChoice': return `${p(e.player)} выбирает ${e.choice === 'info' ? 'информацию' : 'багаж'}`;
+    case 'winnerTook': return `${p(e.player)} забирает предмет у ${p(e.from)}`;
+    case 'winnerGaveBack': return `${p(e.player)} отдаёт свой предмет игроку ${p(e.to)}`;
+    case 'priestPaid': return `${p(e.from)} отдаёт предмет Священнику ${p(e.to)}`;
+    case 'combatEnd': return 'Стычка окончена';
+    case 'declare': return `${p(e.player)} объявляет победу! Союзники: ${e.allies.map(p).join(', ') || 'нет'}; предметы у: ${e.items.map(p).join(', ')}`;
+    case 'gameOver': return `ПАРТИЯ ОКОНЧЕНА. ${e.winner ? 'Победила ' + orgName(e.winner) : 'Без победителя'} (${REASONS[e.reason] ?? e.reason})`;
+    // личный журнал
+    case 'setup': return `Вам раздали: принадлежность ${orgName(e.affiliation)}, профессия «${profName(e.profession)}», багаж: ${e.hand.map(cardName).join(', ')}`;
+    case 'drew': return `Вы взяли из колоды: ${cardName(e.card)}`;
+    case 'received': return `Вы получили «${cardName(e.card)}» от ${p(e.from)}`;
+    case 'lostCard': return `${p(e.to)} забрал у вас «${cardName(e.card)}»`;
+    case 'stole': return `Вы украли у ${p(e.from)}: ${cardName(e.card)}`;
+    case 'stolen': return `${p(e.by)} украл у вас «${cardName(e.card)}»`;
+    case 'newProfession': return `Ваша новая профессия: ${profName(e.profession)}`;
+    case 'newAffiliation': return `Ваша принадлежность теперь: ${orgName(e.affiliation)}`;
+    case 'sawAffiliation': return `Вы узнали: ${p(e.player)} — ${orgName(e.affiliation)}`;
+    case 'sawHand': return `Багаж ${p(e.player)}: ${e.cards.map(cardName).join(', ') || 'пусто'}${e.hiddenOne ? ' (+1 спрятана Шкатулкой)' : ''}`;
+    case 'sawInfo': return `Вы узнали: ${p(e.player)} — ${orgName(e.affiliation)}, профессия «${profName(e.profession)}»`;
+    case 'sawDeck': return `Колода багажа сверху вниз: ${e.cards.map(cardName).join(', ')}`;
+    case 'sawProfessions': return `Вы посмотрели профессии: ${e.professions.map(profName).join(', ')}`;
+    case 'sawTradeCards': return `Карты в обмене: ${e.cards.map(cardName).join(', ')}`;
+    case 'sawRevolution': return `Революция, вам отдали: ${e.cards.map((c: E) => `${cardName(c.card)} (от ${p(c.from)})`).join(', ')}`;
+    case 'hammerDestroyed': return `Молот уничтожил ваш предмет «${cardName(e.card)}»`;
+    case 'bribed': return `Вас подкупил ${p(e.by)} (Взятка)`;
+    case 'bribedOther': return `Вы подкупили ${p(e.who)} (Взятка)`;
+    case 'bribePaid': return 'Взятка отработана';
+  }
+  return `${e.type} ${JSON.stringify(e)}`;
+}

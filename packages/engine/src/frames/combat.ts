@@ -428,7 +428,7 @@ export function publicCombat(s: GameState, f: Frame): Record<string, unknown> {
     defender: f.def,
     supporters: f.supporters,
     removed: f.removed,
-    played: (f.entries as Entry[]).map((e) => ({ owner: e.owner, id: e.id, side: e.side, value: entryValue(f, e) })),
+    played: (f.entries as Entry[]).map((e) => ({ eid: e.eid, owner: e.owner, id: e.id, side: e.side, value: entryValue(f, e) })),
     totals: totals(s, f),
     forcedWinner: f.forced,
   };

@@ -100,7 +100,7 @@ export function getPlayerView(s: GameState, pid: PlayerId): PlayerView {
           step: combat.step,
           supporters: combat.supporters,
           removed: combat.removed,
-          played: combat.entries.map((e: any) => ({ owner: e.owner, id: e.id, side: e.side })),
+          played: combat.entries.map((e: any) => ({ eid: e.eid, owner: e.owner, id: e.id, side: e.side })),
           totals: combatTotals(s, combat),
           forcedWinner: combat.forced,
         }

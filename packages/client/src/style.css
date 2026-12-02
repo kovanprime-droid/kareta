@@ -1,0 +1,46 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, Segoe UI, Arial, sans-serif; font-size: 14px; background: #f3f1ec; color: #222; }
+.app { max-width: 1300px; margin: 0 auto; padding: 8px 12px; }
+header { display: flex; align-items: baseline; gap: 12px; }
+h1 { margin: 4px 0; font-size: 22px; }
+h2 { margin: 0 0 8px; font-size: 18px; }
+h3 { margin: 0 0 6px; font-size: 15px; }
+h4 { margin: 8px 0 4px; }
+.panel { background: #fff; border: 1px solid #d8d3c8; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
+.game { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.col { min-width: 0; }
+.hint { color: #777; font-size: 12px; }
+.error { background: #fde2e2; border: 1px solid #e99; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; cursor: pointer; }
+button { font: inherit; padding: 4px 10px; margin: 2px 0; border: 1px solid #8a7f6a; border-radius: 4px; background: #f7f3ea; cursor: pointer; }
+button:hover:not(:disabled) { background: #ece4d2; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.ok { background: #dfeedd; border-color: #6a9a64; }
+button.danger { background: #f6d6d0; border-color: #b6604f; }
+select, input[type='text'], input:not([type]) { font: inherit; padding: 3px 6px; }
+.prompt { border-width: 2px; }
+.prompt.mine { border-color: #c9a227; background: #fffbea; }
+.prompthead { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.timer { font-weight: bold; white-space: nowrap; }
+.timer.low { color: #c0392b; }
+.card b { color: #3b2f1a; }
+.prof b { color: #24456b; }
+.cardtext { color: #666; font-size: 12px; }
+.pick { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.pick label { padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.pick label.sel { background: #f1e5bf; }
+label.inline { margin-right: 12px; display: inline-block; }
+.row { margin: 4px 0; }
+fieldset { border: 1px solid #ddd; border-radius: 4px; margin: 6px 0; }
+legend { color: #555; }
+details.action { border-top: 1px dashed #ddd; padding: 4px 0; }
+details.action summary { cursor: pointer; font-weight: bold; }
+table { border-collapse: collapse; width: 100%; }
+td { padding: 3px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+tr.current { background: #fff6d6; }
+.off { color: #c0392b; }
+.hand { padding-left: 18px; margin: 0; }
+.hand li { margin: 3px 0; }
+.log ul { list-style: none; padding: 0; margin: 0; max-height: 420px; overflow: auto; font-size: 13px; }
+.log li { padding: 2px 0; border-bottom: 1px solid #f1f1f1; }
+.log li.private { background: #fff3c4; }
+.combat { border-color: #b6604f; }

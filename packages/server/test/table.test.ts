@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { Table } from '../src/table.ts';
+
+function fakeClock() {
+  let now = 1000;
+  const timers: { at: number; fn: () => void; id: number }[] = [];
+  let seq = 0;
+  return {
+    hooks: {
+      now: () => now,
+      setTimer: (fn: () => void, ms: number) => {
+        const t = { at: now + ms, fn, id: ++seq };
+        timers.push(t);
+        return t.id;
+      },
+      clearTimer: (h: unknown) => {
+        const i = timers.findIndex((t) => t.id === h);
+        if (i >= 0) timers.splice(i, 1);
+      },
+    },
+    advance(ms: number) {
+      now += ms;
+      for (const t of [...timers].sort((a, b) => a.at - b.at)) {
+        if (t.at <= now && timers.includes(t)) {
+          timers.splice(timers.indexOf(t), 1);
+          t.fn();
+        }
+      }
+    },
+    pending: () => timers.length,
+  };
+}
+
+function table3() {
+  const c = fakeClock();
+  const t = new Table(c.hooks);
+  for (const n of ['Аня', 'Боря', 'Вова']) t.join(n, n + '-key');
+  return { t, c };
+}
+
+describe('стол: лобби и вход', () => {
+  it('первый вошедший — хозяин, ник уникален', () => {
+    const { t } = table3();
+    expect(t.host).toBe(t.seats[0].id);
+    expect(t.join('аня', 'other')).toMatchObject({ ok: false });
+  });
+
+  it('начать может только хозяин и только от 3 игроков', () => {
+    const c = fakeClock();
+    const t = new Table(c.hooks);
+    t.join('А', 'a');
+    t.join('Б', 'b');
+    expect(t.start(t.host!, true)).toMatch(/от 3/);
+    t.join('В', 'v');
+    expect(t.start(t.seats[1].id, true)).toMatch(/хозяин/);
+    expect(t.start(t.host!, true)).toBeNull();
+    expect(t.state?.players).toHaveLength(3);
+  });
+
+  it('во время партии новый ник не пускают, а отключившийся возвращается по нику', () => {
+    const { t } = table3();
+    t.start(t.host!, false);
+    expect(t.join('Гоша', 'g')).toMatchObject({ ok: false });
+    const boria = t.seats.find((s) => s.name === 'Боря')!;
+    // Пока Боря на связи, с чужим ключом занять его место нельзя.
+    expect(t.join('Боря', 'чужой')).toMatchObject({ ok: false });
+    t.disconnect(boria.id);
+    expect(t.join('Боря', 'новая-вкладка')).toMatchObject({ ok: true, seat: { id: boria.id } });
+  });
+});
+
+describe('стол: что видит игрок', () => {
+  it('чужие руки и принадлежности не попадают в вид игрока', () => {
+    const { t } = table3();
+    t.start(t.host!, false);
+    for (const s of t.seats) {
+      const v = t.viewFor(s.id);
+      for (const p of v.game!.players) {
+        expect(p).not.toHaveProperty('hand');
+        expect(p).not.toHaveProperty('affiliation');
+      }
+      const json = JSON.stringify(v);
+      for (const other of t.state!.players.filter((p) => p.id !== s.id)) {
+        for (const c of other.hand) expect(json).not.toContain(`"${c.uid}"`);
+      }
+    }
+  });
+});
+
+describe('стол: таймеры', () => {
+  it('по истечении таймера хода ход переходит дальше', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const first = t.state!.currentPlayer;
+    expect(t.deadline).toBe(1000 + 90_000);
+    c.advance(90_000);
+    expect(t.state!.currentPlayer).not.toBe(first);
+  });
+
+  it('без таймеров ничего не истекает', () => {
+    const { t, c } = table3();
+    t.start(t.host!, false);
+    const first = t.state!.currentPlayer;
+    expect(c.pending()).toBe(0);
+    c.advance(10 * 60_000);
+    expect(t.state!.currentPlayer).toBe(first);
+  });
+
+  it('действие игрока перезапускает таймер на новый запрос', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    c.advance(80_000);
+    expect(t.act(t.state!.currentPlayer, { type: 'endTurn' })).toBeNull();
+    expect(t.deadline).toBe(1000 + 80_000 + 90_000);
+    expect(c.pending()).toBe(1);
+  });
+});
