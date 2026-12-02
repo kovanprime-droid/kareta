@@ -12,7 +12,10 @@ describe('Обмен (спецификация 4)', () => {
     expect(s.prompt?.kind).toBe('tradeResponse');
     expect((s.prompt!.private[P(1)] as any).offered.id).toBe('dagger');
     s = act(s, P(1), { type: 'respond', uids: [uid(s, P(1), 'whip')] });
-    s = okAll(s); // окно вмешательства
+    // Окно вмешательства — только у тех, кто не участвует в обмене.
+    expect(s.prompt?.kind).toBe('window');
+    expect([...s.prompt!.players].sort()).toEqual([P(2), P(3)]);
+    s = okAll(s);
     expect(hand(s, P(0))).toEqual(['gloves', 'whip']);
     expect(hand(s, P(1))).toEqual(['dagger', 'net']);
     expect(s.prompt?.kind).toBe('turn');
