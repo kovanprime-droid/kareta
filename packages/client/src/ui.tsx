@@ -101,8 +101,18 @@ export function CardPreview() {
 }
 
 /** Рубашка карты (чужая рука). */
-export function CardBack({ style }: { style?: React.CSSProperties }) {
-  return <div className="gcard back sm" style={style} />;
+export type BackKind = 'luggage' | 'profession' | 'affiliation';
+/** Файлы рубашек в папке art/. */
+const BACK_FILE: Record<BackKind, string> = { luggage: 'back_luggage', profession: 'back_profession', affiliation: 'back_affiliation' };
+
+export function CardBack({ style, kind = 'luggage' }: { style?: React.CSSProperties; kind?: BackKind }) {
+  const art = artUrl(BACK_FILE[kind]);
+  return (
+    <div
+      className={'gcard back sm' + (kind === 'profession' ? ' prof' : '') + (art ? ' hasart' : '')}
+      style={art ? { ...style, backgroundImage: `url(${art})` } : style}
+    />
+  );
 }
 
 
@@ -190,4 +200,11 @@ export function ConfirmButton({ children, onConfirm, disabled }: { children: Rea
       <button onClick={() => setArmed(false)}>Отмена</button>
     </span>
   );
+}
+
+/** Аватарка персонажа: char_N.jpg — сторона с мечом, char_N_back.jpg — сторона со щитом. Нет файла — ничего не показываем. */
+export function Avatar({ id, shield }: { id: string; shield?: boolean }) {
+  const art = (shield && artUrl(id + '_back')) || artUrl(id);
+  if (!art) return null;
+  return <div className="avatar" style={{ backgroundImage: `url(${art})` }} title={shield ? 'щит' : 'меч'} />;
 }

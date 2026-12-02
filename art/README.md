@@ -70,3 +70,47 @@
 | Стратег | `strategist.jpg` |
 | Философ | `philosopher.jpg` |
 | Шпион | `spy.jpg` |
+
+## Рубашки
+
+| Рубашка | Имя файла |
+| --- | --- |
+| Багаж (карты в руках других игроков и колода багажа) | `back_luggage.jpg` |
+| Колода профессий | `back_profession.jpg` |
+| Закрытая карта принадлежности на столе | `back_affiliation.jpg` |
+
+## Аватарки персонажей
+
+14 персонажей, у каждого две стороны: `char_N.jpg` — сторона с мечом, `char_N_back.jpg` — сторона со щитом (N от 1 до 14). Пропорция как у карты, 5:7.
+Щит показывается, когда игрок защищается в стычке или поддерживает защищающегося, в остальное время — меч.
+
+```
+char_1.jpg
+char_1_back.jpg
+char_2.jpg
+char_2_back.jpg
+char_3.jpg
+char_3_back.jpg
+char_4.jpg
+char_4_back.jpg
+char_5.jpg
+char_5_back.jpg
+char_6.jpg
+char_6_back.jpg
+char_7.jpg
+char_7_back.jpg
+char_8.jpg
+char_8_back.jpg
+char_9.jpg
+char_9_back.jpg
+char_10.jpg
+char_10_back.jpg
+char_11.jpg
+char_11_back.jpg
+char_12.jpg
+char_12_back.jpg
+char_13.jpg
+char_13_back.jpg
+char_14.jpg
+char_14_back.jpg
+```
