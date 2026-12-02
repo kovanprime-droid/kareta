@@ -117,4 +117,18 @@ export function applyTimeout(state: GameState): GameState {
   return s;
 }
 
+/**
+ * Решение 6.7: отключившийся игрок не вернулся, пока игра ждала его решения, —
+ * партия заканчивается без победителя. Исходное состояние не меняется.
+ */
+export function abandonGame(state: GameState, left: PlayerId[]): GameState {
+  if (state.status !== 'playing') return state;
+  const s: GameState = structuredClone(state);
+  s.status = 'finished';
+  s.result = { winner: null, reason: 'abandoned', left: [...left] };
+  s.prompt = null;
+  addLog(s, { type: 'gameOver', winner: null, reason: 'abandoned', left: [...left] });
+  return s;
+}
+
 export { removeFromHand, giveCard };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
-import { savedMe, useTable, TableView } from './net';
+import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, sideName } from './names';
 import { CardLabel, ProfLabel } from './ui';
 import { PromptControls, describePrompt } from './Prompt';
@@ -14,17 +14,23 @@ export function App() {
     <div className="app">
       <header>
         <h1>{GAME_NAME}</h1>
-        <span className="hint">черновой интерфейс (этап 2)</span>
+        {t.code && <span className="hint">стол {t.code}</span>}
+        <span className="hint">черновой интерфейс</span>
       </header>
+      {t.status === 'reconnecting' && (
+        <div className="error">Связь с сервером прервалась. Возвращаемся за стол… Ваше место ждёт вас 5 минут.</div>
+      )}
       {t.error && (
         <div className="error" onClick={() => t.setError(null)}>
           {t.error} <span className="hint">(нажмите, чтобы скрыть)</span>
         </div>
       )}
-      {!t.view ? (
-        <Join busy={t.status === 'joining'} onJoin={t.join} />
+      {t.status === 'lost' ? (
+        <Lost onRetry={() => t.join(savedName(t.code))} />
+      ) : !t.view ? (
+        <Join code={t.code} busy={t.status === 'joining'} onJoin={t.join} onCreate={t.create} />
       ) : t.view.phase === 'lobby' ? (
-        <Lobby v={t.view} send={t.send} />
+        <Lobby v={t.view} code={t.code!} send={t.send} />
       ) : (
         <Game v={t.view} send={t.send} skew={t.skew.current} />
       )}
@@ -32,32 +38,81 @@ export function App() {
   );
 }
 
-function Join({ busy, onJoin }: { busy: boolean; onJoin: (n: string) => void }) {
-  const [name, setName] = useState(savedMe()?.name ?? '');
+function Lost({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="panel">
+      <h2>Нет связи с сервером</h2>
+      <p>Проверьте интернет и вернитесь за стол. Если партия идёт, ваше место ждёт вас 5 минут.</p>
+      <button onClick={onRetry}>Вернуться за стол</button>
+    </div>
+  );
+}
+
+function Join({
+  code,
+  busy,
+  onJoin,
+  onCreate,
+}: {
+  code: string | null;
+  busy: boolean;
+  onJoin: (n: string) => void;
+  onCreate: (n: string) => void;
+}) {
+  const [name, setName] = useState(savedName(code));
+  const ok = !busy && !!name.trim();
   return (
     <form
       className="panel"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) onJoin(name.trim());
+        if (!name.trim()) return;
+        code ? onJoin(name.trim()) : onCreate(name.trim());
       }}
     >
-      <h2>Вход за стол</h2>
+      <h2>{code ? `Вход за стол ${code}` : 'Новый стол'}</h2>
       <p>Ваш ник:</p>
       <input autoFocus value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />{' '}
-      <button disabled={busy || !name.trim()}>{busy ? 'Входим…' : 'Войти'}</button>
-      <p className="hint">Чтобы сыграть за нескольких игроков, откройте эту же страницу в новой вкладке и войдите под другим ником.</p>
+      <button disabled={!ok}>{busy ? 'Подождите…' : code ? 'Войти' : 'Создать стол'}</button>
+      {code ? (
+        <p className="hint">
+          Если вы уже играли за этим столом и вылетели, введите тот же ник — вернётесь на своё место.{' '}
+          <a href={location.pathname}>Создать свой стол</a>
+        </p>
+      ) : (
+        <p className="hint">Вы станете хозяином стола и получите ссылку, которую нужно отправить друзьям.</p>
+      )}
     </form>
   );
 }
 
-function Lobby({ v, send }: { v: TableView; send: Send }) {
+function InviteLink({ code }: { code: string }) {
+  const link = tableLink(code);
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="invite">
+      <p>Ссылка для друзей:</p>
+      <input readOnly value={link} size={link.length} onFocus={(e) => e.target.select()} />{' '}
+      <button
+        type="button"
+        onClick={() => {
+          navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {});
+        }}
+      >
+        {copied ? 'Скопировано ✓' : 'Скопировать'}
+      </button>
+    </div>
+  );
+}
+
+function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
   const [timersOn, setTimersOn] = useState(true);
   const isHost = v.host === v.you;
   const n = v.seats.length;
   return (
     <div className="panel">
       <h2>Лобби</h2>
+      <InviteLink code={code} />
       <p>За столом {n} из 8 (нужно минимум 3):</p>
       <ul>
         {v.seats.map((s) => (
@@ -111,6 +166,8 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   const nm = (id: string) => g.players.find((p) => p.id === id)?.name ?? v.seats.find((s) => s.id === id)?.name ?? id;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : null;
   return (
+    <>
+    {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
     <div className="game">
       <div className="col">
         <TableInfo g={g} nm={nm} />
@@ -144,6 +201,18 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
         )}
         <Log g={g} nm={nm} />
       </div>
+    </div>
+    </>
+  );
+}
+
+function Waiting({ w, now, nm }: { w: NonNullable<TableView['waiting']>; now: number; nm: (id: string) => string }) {
+  const sec = Math.max(0, Math.ceil((w.deadline - now) / 1000));
+  const mmss = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  return (
+    <div className="panel waiting">
+      Ждём, пока вернётся <b>{w.players.map(nm).join(', ')}</b> (нужно его решение). Осталось <b>{mmss}</b>. Если не вернётся, партия
+      закончится без победителя.
     </div>
   );
 }
@@ -289,6 +358,8 @@ function GameOver({ g, v, nm, send }: { g: PlayerView; v: TableView; nm: (id: st
           <>
             Победила <b>{orgName(r.winner)}</b>
           </>
+        ) : r.reason === 'abandoned' ? (
+          <>Партия прервана без победителя: {(r.left ?? []).map(nm).join(', ')} не вернулся за 5 минут</>
         ) : (
           'Без победителя'
         )}

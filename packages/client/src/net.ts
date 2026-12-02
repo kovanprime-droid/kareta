@@ -7,61 +7,159 @@ export type { TableView };
 // В режиме разработки (vite на 5173) сервер на 2567, иначе тот же адрес, что и страница.
 const endpoint = location.port === '5173' ? `${location.protocol}//${location.hostname}:2567` : location.origin;
 
-// Ник и ключ хранятся в sessionStorage: у каждой вкладки свой игрок, перезагрузка возвращает на место.
-const KEY = 'kareta.me';
-export function savedMe(): { name: string; key: string } | null {
+// Коды закрытия с сервера (packages/server/src/room.ts).
+const CLOSE_REPLACED = 4100;
+const CLOSE_REJECTED = 4101;
+/** Сколько пытаемся вернуться сами после обрыва (решение 6.7: партия ждёт 5 минут). */
+const RECONNECT_FOR_MS = 5 * 60 * 1000;
+
+/** Код стола из ссылки (?t=ABC234). */
+export function tableCodeFromUrl(): string | null {
+  const t = new URLSearchParams(location.search).get('t');
+  return t ? t.trim().toUpperCase() : null;
+}
+
+export function tableLink(code: string): string {
+  return `${location.origin}${location.pathname}?t=${code}`;
+}
+
+// Ключ игрока: секрет «это я», хранится в браузере для пары «стол + ник».
+// Любая вкладка этого браузера с тем же ником возвращается на то же место.
+// Ник вкладки — в sessionStorage: после перезагрузки вкладка сама входит обратно.
+function storage(kind: 'local' | 'session'): Storage | null {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+    return kind === 'local' ? localStorage : sessionStorage;
   } catch {
     return null;
   }
 }
+function keyFor(code: string, name: string): string {
+  const k = `kareta.key.${code}.${name.toLowerCase()}`;
+  let key = storage('local')?.getItem(k) ?? null;
+  if (!key) {
+    key = crypto.randomUUID();
+    storage('local')?.setItem(k, key);
+  }
+  return key;
+}
+export function savedName(code: string | null): string {
+  return (code && storage('session')?.getItem(`kareta.tab.${code}`)) || storage('local')?.getItem('kareta.name') || '';
+}
+function remember(code: string, name: string, key: string) {
+  storage('local')?.setItem(`kareta.key.${code}.${name.toLowerCase()}`, key);
+  storage('local')?.setItem('kareta.name', name);
+  storage('session')?.setItem(`kareta.tab.${code}`, name);
+}
+function forgetTab(code: string) {
+  storage('session')?.removeItem(`kareta.tab.${code}`);
+}
+
+function russianError(e: any): string {
+  const msg = String(e?.message ?? e);
+  if (/not found|no rooms found|could not be found/i.test(msg))
+    return 'Стол не найден. Возможно, он закрылся: стол закрывается, если за ним 5 минут никого нет. Создайте новый стол.';
+  if (/failed to fetch|networkerror|econnrefused|load failed/i.test(msg)) return 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
+  return msg;
+}
+
+export type Status = 'idle' | 'joining' | 'joined' | 'reconnecting' | 'lost';
 
 export function useTable() {
+  const [code, setCode] = useState<string | null>(tableCodeFromUrl());
   const [view, setView] = useState<TableView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<'idle' | 'joining' | 'joined'>('idle');
+  const [status, setStatus] = useState<Status>('idle');
   const room = useRef<Room | null>(null);
   const skew = useRef(0);
 
-  async function join(name: string) {
+  function attach(r: Room, tableCode: string, name: string, key: string) {
+    room.current = r;
+    remember(tableCode, name, key);
+    // Автопереподключение: пробуем вернуться столько, сколько партия нас ждёт.
+    r.reconnection.maxDelay = 3000;
+    r.reconnection.minUptime = 1000;
+    r.reconnection.maxRetries = Math.ceil(RECONNECT_FOR_MS / 3000);
+    r.onMessage('view', (v: TableView) => {
+      skew.current = v.serverNow - Date.now();
+      setView(v);
+    });
+    r.onMessage('error', (e: string) => setError(e));
+    r.onDrop(() => setStatus('reconnecting'));
+    r.onReconnect(() => {
+      setStatus('joined');
+      setError(null);
+    });
+    r.onLeave((closeCode: number, reason?: string) => {
+      if (room.current !== r) return;
+      room.current = null;
+      setView(null);
+      if (closeCode === CLOSE_REPLACED) {
+        forgetTab(tableCode);
+        setStatus('idle');
+        setError('Вы открыли этот стол в другой вкладке. Играйте там или войдите здесь снова.');
+      } else if (closeCode === CLOSE_REJECTED) {
+        setStatus('idle');
+        setError(reason || 'Не удалось вернуться за стол.');
+      } else {
+        setStatus('lost');
+      }
+    });
+    setStatus('joined');
+  }
+
+  /** Создать новый стол и сесть за него первым (хозяином). */
+  async function create(name: string) {
     setStatus('joining');
     setError(null);
-    const key = savedMe()?.key ?? crypto.randomUUID();
+    const key = crypto.randomUUID();
     try {
-      const r = await new Client(endpoint).joinOrCreate('kareta', { name, key });
-      room.current = r;
-      sessionStorage.setItem(KEY, JSON.stringify({ name, key }));
-      r.onMessage('view', (v: TableView) => {
-        skew.current = v.serverNow - Date.now();
-        setView(v);
-      });
-      r.onMessage('error', (e: string) => setError(e));
-      r.onLeave(() => {
-        room.current = null;
-        setStatus('idle');
-        setView(null);
-        setError('Соединение с сервером потеряно. Обновите страницу.');
-      });
-      setStatus('joined');
-    } catch (e: any) {
+      const r = await new Client(endpoint).create('kareta', { name, key });
+      history.replaceState(null, '', `?t=${r.roomId}`);
+      setCode(r.roomId);
+      attach(r, r.roomId, name, key);
+    } catch (e) {
       setStatus('idle');
-      setError(String(e?.message ?? e));
+      setError(russianError(e));
+    }
+  }
+
+  /** Войти за стол из ссылки (или вернуться на своё место). */
+  async function join(name: string) {
+    if (!code) return;
+    setStatus('joining');
+    setError(null);
+    const key = keyFor(code, name);
+    try {
+      const r = await new Client(endpoint).joinById(code, { name, key });
+      attach(r, code, name, key);
+    } catch (e) {
+      setStatus('idle');
+      setError(russianError(e));
     }
   }
 
   useEffect(() => {
-    const me = savedMe();
-    if (me?.name) join(me.name);
+    // Перезагрузка вкладки: возвращаемся за стол под тем же ником.
+    const name = code ? storage('session')?.getItem(`kareta.tab.${code}`) : null;
+    if (name) join(name);
     return () => {
       room.current?.leave();
     };
   }, []);
+
+  useEffect(() => {
+    // Пока вкладка за столом, раз в 4 минуты стучимся на сервер: бесплатный хостинг не засыпает посреди партии.
+    if (status !== 'joined' && status !== 'reconnecting') return;
+    const i = setInterval(() => {
+      fetch(`${endpoint}/health`).catch(() => {});
+    }, 4 * 60 * 1000);
+    return () => clearInterval(i);
+  }, [status]);
 
   const send = (type: string, payload?: unknown) => {
     setError(null);
     room.current?.send(type, payload);
   };
 
-  return { view, error, setError, status, join, send, skew };
+  return { code, view, error, setError, status, create, join, send, skew };
 }

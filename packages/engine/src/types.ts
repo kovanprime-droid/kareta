@@ -60,6 +60,8 @@ export interface GameResult {
   winner: Org | null;
   reason: string;
   by?: PlayerId;
+  /** Кто не вернулся после отключения (партия прервана, решение 6.7). */
+  left?: PlayerId[];
 }
 
 export interface GameConfig {
