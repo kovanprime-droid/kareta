@@ -1,0 +1,15 @@
+# Настройки бесплатного хостинга Render (https://render.com): New → Blueprint → этот репозиторий.
+services:
+  - type: web
+    name: kareta
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci && npm run bundle
+    startCommand: node play/server.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

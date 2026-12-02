@@ -1,6 +1,6 @@
 // Стол: лобби + партия + таймеры. Без сети, чтобы проверять автотестами.
 import { randomInt } from 'node:crypto';
-import { applyAction, applyTimeout, createGame, getPlayerView } from '@kareta/engine';
+import { abandonGame, applyAction, applyTimeout, createGame, getPlayerView } from '@kareta/engine';
 import type { Action, GameState, PlayerView } from '@kareta/engine';
 
 export interface Seat {
@@ -19,6 +19,8 @@ export interface TableView {
   game: PlayerView | null;
   /** Когда истечёт текущий таймер (мс от эпохи сервера), если он идёт. */
   deadline: number | null;
+  /** Игра ждёт отключившихся (решение 6.7): кого и до какого момента. */
+  waiting: { players: string[]; deadline: number } | null;
   serverNow: number;
 }
 
@@ -30,6 +32,8 @@ export interface TableHooks {
 
 export const MAX_PLAYERS = 8;
 export const MIN_PLAYERS = 3;
+/** Решение 6.7: сколько игра ждёт решения отключившегося игрока. */
+export const RECONNECT_WAIT_MS = 5 * 60 * 1000;
 
 export class Table {
   seats: Seat[] = [];
@@ -40,6 +44,9 @@ export class Table {
   private timer: unknown = null;
   private timerFor: number | null = null;
   private seq = 0;
+  /** Ожидание отключившихся: таймер и момент, когда партия прервётся. */
+  waitDeadline: number | null = null;
+  private waitTimer: unknown = null;
 
   constructor(private hooks: TableHooks) {}
 
@@ -53,6 +60,7 @@ export class Table {
       if (same.key === key || !same.connected) {
         same.key = key;
         same.connected = true;
+        this.syncTimer();
         return { ok: true, seat: same };
       }
       return { ok: false, error: 'Этот ник уже занят' };
@@ -76,12 +84,20 @@ export class Table {
     if (this.host === seatId || !this.seats.some((s) => s.id === this.host)) {
       this.host = (this.seats.find((s) => s.connected) ?? this.seats[0])?.id ?? null;
     }
+    this.syncTimer();
+  }
+
+  private connected(seatId: string): boolean {
+    return this.seats.find((s) => s.id === seatId)?.connected ?? false;
   }
 
   start(by: string, timersOn: boolean): string | null {
     if (by !== this.host) return 'Начать партию может только хозяин стола';
     if (this.state && this.state.status === 'playing') return 'Партия уже идёт';
     const n = this.seats.length;
+    const away = this.seats.filter((s) => !s.connected);
+    if (away.length)
+      return `Не все за столом: ${away.map((s) => s.name).join(', ')}. Дождитесь их или вернитесь в лобби, чтобы играть без них.`;
     if (n < MIN_PLAYERS || n > MAX_PLAYERS) return `Нужно от ${MIN_PLAYERS} до ${MAX_PLAYERS} игроков, сейчас ${n}`;
     const prev = this.state;
     this.timersOn = !!timersOn;
@@ -131,8 +147,43 @@ export class Table {
 
   onTimeout: () => void = () => {};
 
+  /** Отключившиеся не вернулись за 5 минут: партия без победителя. */
+  private fireAbandon(): void {
+    const left = this.absent();
+    if (!this.state || left.length === 0) return;
+    this.state = abandonGame(this.state, left);
+    this.syncTimer();
+    this.onTimeout();
+  }
+
+  private clearWait(): void {
+    if (this.waitTimer !== null) this.hooks.clearTimer(this.waitTimer);
+    this.waitTimer = null;
+    this.waitDeadline = null;
+  }
+
+  /** Отключившиеся игроки, чьё решение нужно сейчас. */
+  absent(): string[] {
+    const p = this.state?.status === 'playing' ? this.state.prompt : null;
+    return p ? p.players.filter((id) => !this.connected(id)) : [];
+  }
+
   private syncTimer(): void {
     const p = this.state?.status === 'playing' ? this.state.prompt : null;
+    // Решение 6.7: нужно решение отключившегося — обычный таймер стоит, ждём до 5 минут.
+    if (p && this.absent().length > 0) {
+      this.clear();
+      if (this.waitTimer === null) {
+        this.waitDeadline = this.hooks.now() + RECONNECT_WAIT_MS;
+        this.waitTimer = this.hooks.setTimer(() => {
+          this.waitTimer = null;
+          this.waitDeadline = null;
+          this.fireAbandon();
+        }, RECONNECT_WAIT_MS);
+      }
+      return;
+    }
+    this.clearWait();
     if (!p || !this.timersOn) {
       this.clear();
       return;
@@ -158,6 +209,7 @@ export class Table {
 
   dispose(): void {
     this.clear();
+    this.clearWait();
   }
 
   viewFor(seatId: string): TableView {
@@ -170,6 +222,7 @@ export class Table {
       timersOn: this.timersOn,
       game: this.state && inGame ? getPlayerView(this.state, seatId) : null,
       deadline: this.deadline,
+      waiting: this.waitDeadline !== null ? { players: this.absent(), deadline: this.waitDeadline } : null,
       serverNow: this.hooks.now(),
     };
   }

@@ -1,6 +1,21 @@
 import { Room, Client } from '@colyseus/core';
-import { randomUUID } from 'node:crypto';
-import { Table } from './table.ts';
+import { randomInt, randomUUID } from 'node:crypto';
+import { RECONNECT_WAIT_MS, Table } from './table.ts';
+
+/** Код закрытия, когда место за столом заняла другая вкладка того же игрока. */
+export const CLOSE_REPLACED = 4100;
+/** Код закрытия, когда вернуться за стол не получилось (например, партия началась без вас). */
+export const CLOSE_REJECTED = 4101;
+/** Сколько стол живёт без единого подключённого игрока. */
+export const EMPTY_ROOM_MS = 5 * 60 * 1000;
+
+// Код стола для ссылки: без похожих символов (0/O, 1/I/L).
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function tableCode(): string {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += ALPHABET[randomInt(ALPHABET.length)];
+  return s;
+}
 
 export class KaretaRoom extends Room {
   maxClients = 16;
@@ -9,9 +24,14 @@ export class KaretaRoom extends Room {
   seatOf = new Map<string, string>();
   /** Какой клиент сейчас держит место. */
   clientOfSeat = new Map<string, string>();
+  /** Ник и ключ клиента: нужны, чтобы вернуть его на место после обрыва связи. */
+  who = new Map<string, { name: string; key: string }>();
+  private emptyTimer: NodeJS.Timeout | null = null;
 
   onCreate() {
-    this.autoDispose = true;
+    this.roomId = tableCode();
+    // Стол не закрывается сразу, когда все отвалились: ждём EMPTY_ROOM_MS.
+    this.autoDispose = false;
     this.table = new Table({
       now: () => Date.now(),
       setTimer: (fn, ms) => setTimeout(fn, ms),
@@ -28,35 +48,83 @@ export class KaretaRoom extends Room {
     this.onMessage('action', (client, action) => {
       this.reply(client, this.table.act(this.seat(client), action));
     });
+    this.checkEmpty();
   }
 
   onJoin(client: Client, options: { name?: string; key?: string }) {
-    const key = typeof options?.key === 'string' && options.key ? options.key : randomUUID();
+    const key = typeof options?.key === 'string' && options.key ? options.key.slice(0, 100) : randomUUID();
     const r = this.table.join(options?.name ?? '', key);
     if (!r.ok) throw new Error(r.error);
-    // Если место держала другая вкладка (перезагрузка), отключаем её.
-    const prev = this.clientOfSeat.get(r.seat.id);
-    if (prev && prev !== client.sessionId) {
-      this.seatOf.delete(prev);
-      this.clients.find((c) => c.sessionId === prev)?.leave();
+    this.take(client, r.seat.id, { name: r.seat.name, key });
+  }
+
+  /** Связь оборвалась без выхода: держим место, SDK сам переподключится. */
+  onDrop(client: Client) {
+    if (!this.seatOf.has(client.sessionId)) return; // вкладку заменили или не пустили обратно
+    this.release(client);
+    this.allowReconnection(client, RECONNECT_WAIT_MS / 1000);
+  }
+
+  onReconnect(client: Client) {
+    const me = this.who.get(client.sessionId);
+    const r = me ? this.table.join(me.name, me.key) : null;
+    if (!r || !r.ok) {
+      client.leave(CLOSE_REJECTED, r && !r.ok ? r.error : 'Не удалось вернуться за стол');
+      return;
     }
-    this.seatOf.set(client.sessionId, r.seat.id);
-    this.clientOfSeat.set(r.seat.id, client.sessionId);
-    this.pushViews();
+    const holder = this.clientOfSeat.get(r.seat.id);
+    if (holder && holder !== client.sessionId) {
+      // Пока связи не было, игрок уже вернулся из другой вкладки.
+      client.leave(CLOSE_REPLACED, 'Вы уже играете в другой вкладке');
+      return;
+    }
+    this.take(client, r.seat.id, me!);
   }
 
   onLeave(client: Client) {
+    this.release(client);
+    this.who.delete(client.sessionId);
+  }
+
+  onDispose() {
+    this.table.dispose();
+    if (this.emptyTimer) clearTimeout(this.emptyTimer);
+  }
+
+  private take(client: Client, seatId: string, me: { name: string; key: string }) {
+    // Если место держала другая вкладка (перезагрузка), отключаем её.
+    const prev = this.clientOfSeat.get(seatId);
+    if (prev && prev !== client.sessionId) {
+      this.seatOf.delete(prev);
+      this.clients.find((c) => c.sessionId === prev)?.leave(CLOSE_REPLACED, 'Вы вошли за этот стол в другой вкладке');
+    }
+    this.seatOf.set(client.sessionId, seatId);
+    this.clientOfSeat.set(seatId, client.sessionId);
+    this.who.set(client.sessionId, me);
+    this.checkEmpty();
+    this.pushViews();
+  }
+
+  private release(client: Client) {
     const seat = this.seatOf.get(client.sessionId);
     this.seatOf.delete(client.sessionId);
     if (seat && this.clientOfSeat.get(seat) === client.sessionId) {
       this.clientOfSeat.delete(seat);
       this.table.disconnect(seat);
     }
+    this.checkEmpty();
     this.pushViews();
   }
 
-  onDispose() {
-    this.table.dispose();
+  /** Никого нет за столом — через EMPTY_ROOM_MS стол закрывается. */
+  private checkEmpty() {
+    const empty = this.clientOfSeat.size === 0;
+    if (empty && !this.emptyTimer) {
+      this.emptyTimer = setTimeout(() => this.disconnect(), EMPTY_ROOM_MS);
+    } else if (!empty && this.emptyTimer) {
+      clearTimeout(this.emptyTimer);
+      this.emptyTimer = null;
+    }
   }
 
   private seat(client: Client): string {
@@ -71,7 +139,7 @@ export class KaretaRoom extends Room {
   pushViews() {
     for (const c of this.clients) {
       const seat = this.seatOf.get(c.sessionId);
-      if (seat) c.send('view', this.table.viewFor(seat));
+      if (seat && this.clientOfSeat.get(seat) === c.sessionId) c.send('view', this.table.viewFor(seat));
     }
   }
 }

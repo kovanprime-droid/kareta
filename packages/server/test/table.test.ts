@@ -115,3 +115,98 @@ describe('стол: таймеры', () => {
     expect(c.pending()).toBe(1);
   });
 });
+
+describe('стол: отключение во время партии (решение 6.7)', () => {
+  const WAIT = 5 * 60_000;
+
+  it('ждём только когда нужно решение отключившегося', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const cur = t.state!.currentPlayer;
+    const other = t.seats.find((s) => s.id !== cur)!;
+    t.disconnect(other.id);
+    // Решение нужно от текущего игрока: обычный таймер идёт, ожидания нет.
+    expect(t.waitDeadline).toBeNull();
+    expect(t.viewFor(cur).waiting).toBeNull();
+    expect(t.deadline).not.toBeNull();
+  });
+
+  it('если нужно решение отключившегося, таймер хода стоит, партия ждёт 5 минут', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const cur = t.state!.currentPlayer;
+    t.disconnect(cur);
+    expect(t.deadline).toBeNull();
+    expect(t.waitDeadline).toBe(1000 + WAIT);
+    expect(t.viewFor(t.seats.find((s) => s.id !== cur)!.id).waiting).toEqual({ players: [cur], deadline: 1000 + WAIT });
+    c.advance(WAIT - 1000);
+    expect(t.state!.status).toBe('playing');
+    expect(t.state!.currentPlayer).toBe(cur); // ход не пропущен по таймеру
+  });
+
+  it('вернулся вовремя — ожидание снимается, таймер хода начинается заново', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const cur = t.state!.currentPlayer;
+    const seat = t.seats.find((s) => s.id === cur)!;
+    t.disconnect(cur);
+    c.advance(4 * 60_000);
+    expect(t.join(seat.name, 'другая-вкладка')).toMatchObject({ ok: true, seat: { id: cur } });
+    expect(t.waitDeadline).toBeNull();
+    expect(t.deadline).toBe(1000 + 4 * 60_000 + 90_000);
+    c.advance(2 * 60_000);
+    expect(t.state!.status).toBe('playing');
+  });
+
+  it('не вернулся за 5 минут — партия без победителя', () => {
+    const { t, c } = table3();
+    let pushed = 0;
+    t.onTimeout = () => pushed++;
+    t.start(t.host!, true);
+    const cur = t.state!.currentPlayer;
+    t.disconnect(cur);
+    c.advance(WAIT);
+    expect(t.state!.status).toBe('finished');
+    expect(t.state!.result).toMatchObject({ winner: null, reason: 'abandoned', left: [cur] });
+    expect(t.state!.log.at(-1)).toMatchObject({ type: 'gameOver', reason: 'abandoned' });
+    expect(t.waitDeadline).toBeNull();
+    expect(c.pending()).toBe(0);
+    expect(pushed).toBe(1);
+  });
+
+  it('с выключенными таймерами тоже ждём 5 минут', () => {
+    const { t, c } = table3();
+    t.start(t.host!, false);
+    t.disconnect(t.state!.currentPlayer);
+    c.advance(WAIT);
+    expect(t.state!.status).toBe('finished');
+  });
+
+  it('ожидание начинается, когда очередь доходит до отключившегося', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const cur = t.state!.currentPlayer;
+    const next = t.state!.players[(t.state!.players.findIndex((p) => p.id === cur) + 1) % 3].id;
+    const nextNext = t.state!.players[(t.state!.players.findIndex((p) => p.id === cur) + 2) % 3].id;
+    // Отключились оба соседа: ход переходит дальше направо или налево — кто-то из них ходит следующим.
+    t.disconnect(next);
+    t.disconnect(nextNext);
+    expect(t.waitDeadline).toBeNull();
+    expect(t.act(cur, { type: 'endTurn' })).toBeNull();
+    expect(t.absent()).toEqual([t.state!.prompt!.players[0]]);
+    expect(t.waitDeadline).toBe(1000 + WAIT);
+  });
+
+  it('новую партию нельзя начать, пока кто-то отключён; из лобби он уходит', () => {
+    const { t, c } = table3();
+    t.start(t.host!, false);
+    const away = t.state!.currentPlayer;
+    t.disconnect(away);
+    c.advance(WAIT);
+    expect(t.state!.status).toBe('finished');
+    expect(t.host).not.toBe(away);
+    expect(t.start(t.host!, false)).toMatch(/Не все за столом/);
+    expect(t.toLobby(t.host!)).toBeNull();
+    expect(t.seats.find((s) => s.id === away)).toBeUndefined();
+  });
+});

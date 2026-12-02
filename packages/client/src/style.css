@@ -44,3 +44,5 @@ tr.current { background: #fff6d6; }
 .log li { padding: 2px 0; border-bottom: 1px solid #f1f1f1; }
 .log li.private { background: #fff3c4; }
 .combat { border-color: #b6604f; }
+.waiting { background: #fff0d9; border-color: #d9a441; border-width: 2px; }
+.invite input { max-width: 100%; }
