@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
@@ -183,6 +183,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   const p = g.prompt;
   return (
     <>
+      <Reveal g={g} nm={nm} />
       {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
       <div className="board">
         <div className="tablearea">
@@ -216,6 +217,8 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
                     </div>
                     {p.mine ? (
                       <PromptControls key={p.timerId + p.kind} g={g} nm={nm} send={send} />
+                    ) : p.kind === 'window' ? (
+                      <p className="hint">Ожидайте решения других игроков…</p>
                     ) : (
                       <p className="hint">Ждём: {p.players.map(nm).join(', ')}</p>
                     )}
@@ -229,6 +232,58 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
         <Log g={g} nm={nm} />
       </div>
     </>
+  );
+}
+
+const REVEAL_TYPES = new Set(['sawInfo', 'sawAffiliation', 'sawHand']);
+
+/** То, что вы только что узнали о другом игроке, — крупно поверх стола. */
+function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
+  const latest = (): number => Math.max(0, ...g.privateLog.filter((e: any) => REVEAL_TYPES.has(e.type)).map((e) => e.n));
+  const seen = useRef<number>(latest());
+  const [shown, setShown] = useState<any>(null);
+  useEffect(() => {
+    const fresh = g.privateLog.filter((e: any) => REVEAL_TYPES.has(e.type) && e.n > seen.current);
+    if (fresh.length) {
+      seen.current = latest();
+      setShown(fresh[fresh.length - 1]);
+    }
+  }, [g.privateLog.length]);
+  if (!shown) return null;
+  const e = shown;
+  return (
+    <div className="overlay" onClick={() => setShown(null)}>
+      <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
+        <div className="reveal-title">
+          Вы узнали: <b>{nm(e.player)}</b>
+        </div>
+        <div className="reveal-body">
+          {e.affiliation && (
+            <div className="reveal-org">
+              <div className="hint">принадлежность</div>
+              <div className="orgname">{orgName(e.affiliation)}</div>
+            </div>
+          )}
+          {e.profession && (
+            <div>
+              <div className="hint">профессия</div>
+              <GameCard id={e.profession} prof size="lg" />
+            </div>
+          )}
+          {e.cards && (
+            <div>
+              <div className="hint">багаж{e.hiddenOne ? ' (+1 спрятана Шкатулкой)' : ''}</div>
+              <div className="handcards">
+                {e.cards.length ? e.cards.map((c: string, i: number) => <GameCard key={i} id={c} />) : <span className="hint">пусто</span>}
+              </div>
+            </div>
+          )}
+        </div>
+        <button className="ok big" onClick={() => setShown(null)}>
+          Понятно
+        </button>
+      </div>
+    </div>
   );
 }
 

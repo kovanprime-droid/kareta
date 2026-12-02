@@ -336,7 +336,8 @@ export const tradeHandler: FrameHandler = {
         return;
       }
       case 'intervene': {
-        const waiting = allIds(s).filter((p) => !f.oks.includes(p));
+        // Участники обмена вмешаться не могут, окно им не показываем.
+        const waiting = allIds(s).filter((p) => p !== f.offerer && p !== f.partner && !f.oks.includes(p));
         if (waiting.length === 0) {
           f.step = 'swap';
           return;
