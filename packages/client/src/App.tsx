@@ -397,11 +397,11 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
     <div className="tableinfo">
       <div className="decks">
         <div className="deck" title="Колода багажа">
-          <div className="gcard back sm" />
+          <CardBack />
           <span>Багаж: {g.deckCount}</span>
         </div>
         <div className="deck" title="Колода профессий">
-          <div className="gcard back sm prof" />
+          <CardBack kind="profession" />
           <span>Профессии: {g.professionDeckCount}</span>
         </div>
         <div className="deck" title="Карта принадлежности на столе">
@@ -414,7 +414,7 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
               </div>
             </div>
           ) : (
-            <div className="gcard back sm" />
+            <CardBack kind="affiliation" />
           )}
           <span>Принадлежность</span>
         </div>

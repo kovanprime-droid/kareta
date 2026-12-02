@@ -190,3 +190,4 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .gc-full { position: absolute; inset: 0; background: center / cover no-repeat; border-radius: inherit; }
 .preview .gcard.hasart { width: 300px; height: 420px; min-height: 0; }
 .reveal-body .gcard.hasart.lg { height: 235px; }
+.gcard.back.hasart { background: center / cover no-repeat; border: none; }

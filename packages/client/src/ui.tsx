@@ -101,8 +101,18 @@ export function CardPreview() {
 }
 
 /** Рубашка карты (чужая рука). */
-export function CardBack({ style }: { style?: React.CSSProperties }) {
-  return <div className="gcard back sm" style={style} />;
+export type BackKind = 'luggage' | 'profession' | 'affiliation';
+/** Файлы рубашек в папке art/. */
+const BACK_FILE: Record<BackKind, string> = { luggage: 'back_luggage', profession: 'back_profession', affiliation: 'back_affiliation' };
+
+export function CardBack({ style, kind = 'luggage' }: { style?: React.CSSProperties; kind?: BackKind }) {
+  const art = artUrl(BACK_FILE[kind]);
+  return (
+    <div
+      className={'gcard back sm' + (kind === 'profession' ? ' prof' : '') + (art ? ' hasart' : '')}
+      style={art ? { ...style, backgroundImage: `url(${art})` } : style}
+    />
+  );
 }
 
 
