@@ -528,17 +528,23 @@ function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
 
 function Combat({ g, nm, angle }: { g: PlayerView; nm: (id: string) => string; angle: Map<string, number> }) {
   const c = g.combat as any;
+  const fighter = (pid: string, sd: 'att' | 'def', main: boolean) => {
+    const ch = g.players.find((p) => p.id === pid)?.characterId;
+    const art = ch && ((sd === 'def' && artUrl(ch + '_back')) || artUrl(ch));
+    return (
+      <div key={pid} className={'fighter ' + (main ? 'main' : 'sup')}>
+        <div className="favatar" style={art ? { backgroundImage: `url(${art})` } : undefined}>
+          {!art && (sd === 'att' ? '⚔' : '🛡')}
+        </div>
+        <div className="fname">{nm(pid)}</div>
+      </div>
+    );
+  };
   const side = (sd: 'att' | 'def') => (
     <div className={'cside ' + sd}>
-      <div className="cside-head">
-        {sd === 'att' ? '⚔ ' : '🛡 '}
-        <b>{nm(sd === 'att' ? c.attacker : c.defender)}</b>
-        {c.supporters
-          .filter((s: any) => s.side === sd)
-          .map((s: any) => (
-            <span key={s.p}> + {nm(s.p)}</span>
-          ))}
-        <span className="total">{c.totals[sd]}</span>
+      <div className="fighters">
+        {fighter(sd === 'att' ? c.attacker : c.defender, sd, true)}
+        {c.supporters.filter((s: any) => s.side === sd).map((s: any) => fighter(s.p, sd, false))}
       </div>
       <div className="cplayed">
         {c.played
@@ -558,7 +564,11 @@ function Combat({ g, nm, angle }: { g: PlayerView; nm: (id: string) => string; a
   );
   return (
     <div className="combat">
-      <div className="combat-title">Стычка</div>
+      <div className="cscore">
+        <span className="att">⚔ {c.totals.att}</span>
+        <span className="cs-title">Стычка</span>
+        <span className="def">{c.totals.def} 🛡</span>
+      </div>
       <div className="csides">
         {side('att')}
         <div className="vs">VS</div>

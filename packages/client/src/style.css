@@ -126,8 +126,17 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .combat-title { text-align: center; font-family: Georgia, serif; color: #ffb3a6; font-weight: bold; }
 .csides { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; }
 .vs { align-self: start; margin-top: 6px; font-weight: bold; color: var(--gold); }
-.cside-head { font-size: 13px; display: flex; flex-wrap: wrap; gap: 2px; align-items: baseline; }
-.cside .total { margin-left: auto; font-size: 22px; font-weight: bold; color: var(--gold); }
+.cscore { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.cscore .att, .cscore .def { font-size: 40px; font-weight: bold; color: var(--gold); line-height: 1; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.cscore .cs-title { font-family: Georgia, serif; color: #ffb3a6; font-weight: bold; }
+.fighters { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.cside.def .fighters { justify-content: flex-end; }
+.fighter { text-align: center; }
+.favatar { margin: 0 auto; border-radius: 6px; background: #3a2d24 center / cover no-repeat; box-shadow: 0 2px 6px rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
+.fighter.main .favatar { width: 72px; height: 100px; font-size: 32px; border: 2px solid var(--gold); }
+.fighter.sup .favatar { width: 44px; height: 62px; font-size: 20px; }
+.fname { font-size: 11px; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fighter.main .fname { font-size: 13px; font-weight: bold; }
 .cplayed { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; min-height: 20px; }
 .flyin { text-align: center; animation: fly .45s ease-out; }
 .flyin .owner { font-size: 10px; color: var(--muted); max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
