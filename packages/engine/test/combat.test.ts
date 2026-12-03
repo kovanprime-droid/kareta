@@ -163,6 +163,17 @@ describe('Стычка (спецификация 5)', () => {
     expect(s.prompt?.kind).toBe('winnerChoice');
   });
 
+  it('решение 8.6: сыгравший профессию не участвует в окне Рома', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'rum'] }, { hand: ['net'] }, { hand: ['whip'] }, { hand: ['hammer'], prof: 'doctor' }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(s);
+    s = act(s, P(3), { type: 'playProfession' });
+    expect((s.prompt!.public as any).window).toBe('rum');
+    expect(s.prompt!.players).not.toContain(P(3));
+    expect(s.prompt!.players).toContain(P(0));
+  });
+
   it('решение 4.4: снятый с боя (Сети) — разовые предметы в колоду, многоразовые в руку', () => {
     let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'] }, { hand: ['net', 'throwing_knives'] }, { hand: ['whip', 'shotgun'] }] });
     s = attack(s, P(0), P(1), { [P(2)]: 'att', [P(3)]: 'def' });
