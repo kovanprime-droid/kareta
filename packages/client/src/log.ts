@@ -59,7 +59,8 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'priestPaid': return `${p(e.from)} отдаёт предмет Священнику ${p(e.to)}`;
     case 'combatEnd': return 'Стычка окончена';
     case 'declare': return `${p(e.player)} объявляет победу! Союзники: ${e.allies.map(p).join(', ') || 'нет'}; предметы у: ${e.items.map(p).join(', ')}`;
-    case 'gameOver': return `ПАРТИЯ ОКОНЧЕНА. ${e.winner ? 'Победила ' + orgName(e.winner) : 'Без победителя'} (${REASONS[e.reason] ?? e.reason})`;
+    case 'gameOver': if (e.winner && e.by && e.reason !== 'declared') return `ПАРТИЯ ОКОНЧЕНА. ${p(e.by)} совершил ошибку. Победила ${orgName(e.winner)} (${REASONS[e.reason] ?? e.reason})`;
+      return `ПАРТИЯ ОКОНЧЕНА. ${e.winner ? 'Победила ' + orgName(e.winner) : 'Без победителя'} (${REASONS[e.reason] ?? e.reason})`;
     // личный журнал
     case 'setup': return `Вам раздали: принадлежность ${orgName(e.affiliation)}, профессия «${profName(e.profession)}», багаж: ${e.hand.map(logCard).join(', ')}`;
     case 'drew': return `Вы взяли из колоды: ${logCard(e.card)}`;

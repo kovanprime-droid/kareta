@@ -389,7 +389,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
           {e.affiliation && (
             <div className="reveal-org">
               <div className="hint">принадлежность</div>
-              <div className="orgname">{orgName(e.affiliation)}</div>
+              <GameCard id={affCard(e.affiliation)} size="lg" />
             </div>
           )}
           {e.profession && (
@@ -707,7 +707,11 @@ function GameOver({ g, v, nm, send }: { g: PlayerView; v: TableView; nm: (id: st
     <div className="dialog mine">
       <h2>Партия окончена</h2>
       <p>
-        {r.winner ? (
+        {r.winner && r.by && r.reason !== 'declared' ? (
+          <>
+            <b>{nm(r.by)}</b> совершил ошибку. Победила <b>{orgName(r.winner)}</b>
+          </>
+        ) : r.winner ? (
           <>
             Победила <b>{orgName(r.winner)}</b>
           </>
@@ -716,7 +720,7 @@ function GameOver({ g, v, nm, send }: { g: PlayerView; v: TableView; nm: (id: st
         ) : (
           'Без победителя'
         )}
-        {r.by && <> (объявлял: {nm(r.by)})</>}
+        {r.by && r.reason === 'declared' && <> (объявлял: {nm(r.by)})</>}
       </p>
       <table>
         <tbody>
