@@ -422,7 +422,7 @@ function AvatarPicker({ v, send }: { v: TableView; send: Send }) {
   );
 }
 
-const REVEAL_TYPES = new Set(['sawInfo', 'sawAffiliation', 'sawHand', 'stole', 'stolen']);
+const REVEAL_TYPES = new Set(['sawInfo', 'sawAffiliation', 'sawHand', 'stole', 'stolen', 'lostCard']);
 
 /** То, что вы только что узнали о другом игроке, — крупно поверх стола. */
 function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
@@ -441,12 +441,16 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   }, [g.privateLog.length]);
   if (!shown) return null;
   const e = shown;
-  if (e.type === 'stole' || e.type === 'stolen')
+  if (e.type === 'stole' || e.type === 'stolen' || e.type === 'lostCard')
     return (
       <div className="overlay" onClick={() => setShown(null)}>
         <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
           <div className="reveal-title">
-            {e.type === 'stole' ? (
+            {e.type === 'lostCard' ? (
+              <>
+                <b>{nm(e.to)}</b> забрал(а) у вас карту
+              </>
+            ) : e.type === 'stole' ? (
               <>Вы украли у {nm(e.from)}</>
             ) : (
               <>
