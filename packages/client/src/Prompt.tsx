@@ -491,9 +491,7 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
           <button onClick={() => act({ type: 'playProfession' })}>Вмешаться: {profName(priv.canIntervene)}</button>
         </div>
       )}
-      {options.map((o, i) => (
-        <PlayOption key={(o.uid ?? o.id) + i} g={g} nm={nm} act={act} o={o} />
-      ))}
+      {priv.options !== undefined && <PlayPanel g={g} nm={nm} act={act} options={options} />}
       <div className="row">
         <button className="ok" data-hotkey="Space" onClick={() => act({ type: 'ok' })}>
           Ок <span className="hk">(Пробел)</span>
@@ -503,13 +501,18 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
   );
 }
 
-function PlayOption({ g, nm, act, o }: Ctx & { o: Any }) {
-  const [target, setTarget] = useState<any>(null);
-  const [winner, setWinner] = useState<'att' | 'def' | null>(null);
-  const params: Any = {};
-  if (o.targets) params.target = target;
-  if (o.needsWinner) params.winner = winner;
-  const ready = (!o.targets || target !== null) && (!o.needsWinner || winner !== null);
+/** Панель стычки: что можно сыграть — картами (сначала профессия, потом предметы). Флюгер без цели — неактивен. */
+function PlayPanel({ g, nm, act, options }: Ctx & { options: Any[] }) {
+  const [sel, setSel] = useState<number | null>(null);
+  const opts = [...options.filter((o) => o.kind === 'profession'), ...options.filter((o) => o.kind !== 'profession')];
+  const vane = g.me.hand.find((c) => c.id === 'weather_vane');
+  const vaneIdle = vane && !opts.some((o) => o.uid === vane.uid);
+  if (!opts.length && !vaneIdle) return null;
+  const o = sel !== null ? opts[sel] : null;
+  const play = (o: Any, params: Any = {}) => {
+    setSel(null);
+    act(o.kind === 'item' ? { type: 'playItem', uid: o.uid, params } : { type: 'playProfession', params });
+  };
   const label = (t: any) => {
     if (typeof t === 'number') {
       const e = (g.combat as Any)?.played?.find((x: Any) => x.eid === t);
@@ -518,38 +521,56 @@ function PlayOption({ g, nm, act, o }: Ctx & { o: Any }) {
     return nm(t);
   };
   return (
-    <div className="row">
-      {o.kind === 'item' ? <CardLabel id={o.id} /> : <ProfLabel id={o.id} />}
-      <div>
-        {o.targets && (
-          <select value={target ?? ''} onChange={(e) => setTarget(o.targets.find((t: any) => String(t) === e.target.value))}>
-            <option value="" disabled>
-              — цель —
-            </option>
-            {o.targets.map((t: any) => (
-              <option key={t} value={String(t)}>
-                {label(t)}
-              </option>
-            ))}
-          </select>
+    <div className="playpanel">
+      <div className="hint">Нажмите на карту, чтобы сыграть её:</div>
+      <div className="cardpick">
+        {opts.map((x, i) => (
+          <GameCard
+            key={(x.uid ?? x.id) + i}
+            id={x.id}
+            prof={x.kind === 'profession'}
+            size="sm"
+            selected={sel === i}
+            onClick={() => (x.targets || x.needsWinner ? setSel(sel === i ? null : i) : play(x))}
+          />
+        ))}
+        {vaneIdle && (
+          <span className="takeslot disabled" title="Сейчас не на что сыграть Флюгер">
+            <GameCard id="weather_vane" size="sm" />
+          </span>
         )}
-        {o.needsWinner && (
-          <select value={winner ?? ''} onChange={(e) => setWinner(e.target.value as any)}>
-            <option value="" disabled>
-              — кто победит —
-            </option>
-            <option value="att">атакующий</option>
-            <option value="def">защищающийся</option>
-          </select>
-        )}{' '}
-        <button
-          disabled={!ready}
-          onClick={() => act(o.kind === 'item' ? { type: 'playItem', uid: o.uid, params } : { type: 'playProfession', params })}
-        >
-          Сыграть
-        </button>
       </div>
+      {o && o.targets && (
+        <div className="row">
+          {o.needsWinner ? 'Цель:' : 'На кого:'}{' '}
+          {o.targets.map((t: any) => (
+            <TargetThenWinner key={String(t)} o={o} t={t} text={label(t)} play={play} />
+          ))}
+        </div>
+      )}
+      {o && !o.targets && o.needsWinner && (
+        <div className="row">
+          Кто победит:{' '}
+          <button onClick={() => play(o, { winner: 'att' })}>атакующий</button>{' '}
+          <button onClick={() => play(o, { winner: 'def' })}>защищающийся</button>
+        </div>
+      )}
     </div>
+  );
+}
+
+function TargetThenWinner({ o, t, text, play }: { o: Any; t: any; text: string; play: (o: Any, p?: Any) => void }) {
+  if (!o.needsWinner)
+    return (
+      <>
+        <button onClick={() => play(o, { target: t })}>{text}</button>{' '}
+      </>
+    );
+  return (
+    <span className="row">
+      {text}: <button onClick={() => play(o, { target: t, winner: 'att' })}>победит атакующий</button>{' '}
+      <button onClick={() => play(o, { target: t, winner: 'def' })}>победит защищающийся</button>
+    </span>
   );
 }
 
