@@ -298,12 +298,12 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
       )}
       <div className="row endturn">
         {main.length === 0 ? (
-          <button className="ok big" onClick={() => act({ type: 'endTurn' })}>
-            Закончить ход
+          <button className="ok big" data-hotkey="Space" onClick={() => act({ type: 'endTurn' })}>
+            Закончить ход (Пробел)
           </button>
         ) : (
-          <button className="link" onClick={() => act({ type: 'endTurn' })}>
-            закончить ход без действия
+          <button className="link" data-hotkey="Space" onClick={() => act({ type: 'endTurn' })}>
+            закончить ход без действия (Пробел)
           </button>
         )}
       </div>
