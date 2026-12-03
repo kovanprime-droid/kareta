@@ -39,7 +39,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tradeOffer': return `${p(e.from)} предлагает обмен игроку ${p(e.to)}`;
     case 'tradeAccepted': return `${p(e.to)} принимает обмен${e.forced ? ' (Дипломат угадал предмет)' : ''}`;
     case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
-    case 'diplomatMiss': return `Дипломат не угадал: ${p(e.player)} показывает руку`;
+    case 'diplomatMiss': return `Дипломат не угадал: у ${p(e.player)} нет названного предмета`;
     case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
     case 'tradeEffect': return `${p(e.player)} использует свойство «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
     case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по ходу' : 'против хода'}`;

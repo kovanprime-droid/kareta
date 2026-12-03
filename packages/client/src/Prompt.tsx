@@ -55,6 +55,8 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
       return `${nm(pub.player)} решает, использовать ли обменное свойство`;
     case 'scientistPick':
       return `Учёный ${nm(pub.player)} выбирает карту`;
+    case 'diplomatGive':
+      return `${nm(pub.player)} выбирает, что отдать Дипломату`;
     case 'resellerAdd':
     case 'resellerAssign':
       return `Перекупщик ${nm(pub.player)} распределяет карты`;
@@ -170,6 +172,20 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
       return <TradeEffect {...ctx} priv={priv} />;
     case 'scientistPick':
       return <Scientist {...ctx} priv={priv} />;
+    case 'diplomatGive':
+      return (
+        <div>
+          <p>
+            Дипломат {nm((g.prompt!.public as Any).from)} требует «{cardName(priv.named)}». Колода пуста, поэтому подходит и Сумка. Выберите,
+            что отдать:
+          </p>
+          <div className="cardpick">
+            {(priv.cards as Any[]).map((c) => (
+              <GameCard key={c.uid} id={c.id} onClick={() => ctx.act({ type: 'choose', value: c.uid })} />
+            ))}
+          </div>
+        </div>
+      );
     case 'resellerAdd':
       return (
         <div>
