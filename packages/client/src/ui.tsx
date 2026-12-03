@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { artUrl } from './art';
 import { cardCategory, cardName, cardText, profName, profText, orgName } from './names';
 
@@ -12,7 +12,27 @@ const CAT_ICON: Record<string, string> = {
   prof: '⚜',
 };
 
-/** Карта «как карта»: рамка, значок, название, текст. Свои рисунки — потом. */
+/** Устройство без мыши (телефон, планшет): наведения нет, вместо него касания. */
+export const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
+
+/** Узкий экран или телефон боком: стол раскладывается списком, а не кругом. */
+export const PHONE_QUERY = '(max-width: 760px), (pointer: coarse) and (max-height: 520px)';
+
+export function useMedia(query: string) {
+  const [m, setM] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(query).matches);
+  useEffect(() => {
+    const mq = matchMedia(query);
+    const h = () => setM(mq.matches);
+    h();
+    mq.addEventListener('change', h);
+    return () => mq.removeEventListener('change', h);
+  }, [query]);
+  return m;
+}
+
+const LONG_PRESS_MS = 450;
+
+/** Карта «как карта»: рамка, значок, название, текст. */
 export function GameCard({
   id,
   prof = false,
@@ -23,6 +43,7 @@ export function GameCard({
   style,
   className = '',
   nopreview,
+  onMove,
 }: {
   id: string;
   prof?: boolean;
@@ -33,6 +54,8 @@ export function GameCard({
   style?: React.CSSProperties;
   className?: string;
   nopreview?: boolean;
+  /** Для карт в руке на телефоне: кнопки «левее/правее» в крупном показе. */
+  onMove?: (dir: -1 | 1) => void;
 }) {
   // Карта принадлежности: id вида affiliation_a / affiliation_b.
   const aff = id.startsWith('affiliation_') ? id.slice(12).toUpperCase() : null;
@@ -40,12 +63,56 @@ export function GameCard({
   const name = aff ? orgName(aff) : prof ? profName(id) : cardName(id);
   const text = aff ? '' : prof ? profText(id) : cardText(id);
   const art = artUrl(id);
+  // Касания: нажать и подержать — крупная карта; у карт без действия — и простое касание.
+  const press = useRef<{ t: number; x: number; y: number; fired: boolean } | null>(null);
+  const touchHandlers = nopreview
+    ? {}
+    : {
+        onPointerEnter: (e: React.PointerEvent<HTMLDivElement>) => {
+          if (e.pointerType === 'mouse') showPreview({ id, prof, rect: e.currentTarget.getBoundingClientRect() });
+        },
+        onPointerLeave: (e: React.PointerEvent<HTMLDivElement>) => {
+          if (e.pointerType === 'mouse') showPreview(null);
+        },
+        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+          if (e.pointerType === 'mouse') return;
+          const st = { t: 0, x: e.clientX, y: e.clientY, fired: false };
+          st.t = window.setTimeout(() => {
+            st.fired = true;
+            showPreview({ id, prof, modal: true, onMove });
+          }, LONG_PRESS_MS);
+          press.current = st;
+        },
+        onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+          const st = press.current;
+          if (st && !st.fired && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) {
+            clearTimeout(st.t);
+            press.current = null;
+          }
+        },
+        onPointerUp: () => {
+          if (press.current && !press.current.fired) clearTimeout(press.current.t);
+        },
+        onPointerCancel: () => {
+          if (press.current) clearTimeout(press.current.t);
+          press.current = null;
+        },
+        onContextMenu: (e: React.MouseEvent) => {
+          if (isTouch()) e.preventDefault();
+        },
+      };
+  const handleClick = () => {
+    const st = press.current;
+    press.current = null;
+    if (st?.fired) return; // это было долгое нажатие — уже показали карту
+    if (onClick) return onClick();
+    if (!nopreview && st) showPreview({ id, prof, modal: true, onMove });
+  };
   return (
     <div
       className={`gcard ${size} cat-${cat}${art ? ' hasart' : ''}${selected ? ' sel' : ''}${dim ? ' dim' : ''}${onClick ? ' clickable' : ''} ${className}`}
-      onMouseEnter={nopreview ? undefined : (e) => showPreview({ id, prof, rect: e.currentTarget.getBoundingClientRect() })}
-      onMouseLeave={nopreview ? undefined : () => showPreview(null)}
-      onClick={onClick}
+      {...touchHandlers}
+      onClick={onClick || !nopreview ? handleClick : undefined}
       style={style}
     >
       {art ? (
@@ -64,19 +131,27 @@ export function GameCard({
   );
 }
 
-// ---------- Крупная карта при наведении ----------
-type PreviewReq = { id: string; prof: boolean; rect: DOMRect } | null;
+// ---------- Крупная карта: при наведении мышью или по касанию ----------
+type PreviewReq =
+  | { id: string; prof: boolean; rect: DOMRect; modal?: false }
+  | { id: string; prof: boolean; modal: true; onMove?: (dir: -1 | 1) => void }
+  | null;
 let setPreviewGlobal: ((p: PreviewReq) => void) | null = null;
 function showPreview(p: PreviewReq) {
   setPreviewGlobal?.(p);
 }
 
-/** Один на страницу: показывает крупную копию карты, на которую наведена мышь. */
+/** Один на страницу: показывает крупную копию карты. */
 export function CardPreview() {
   const [p, setP] = useState<PreviewReq>(null);
+  const openedAt = useRef(0);
   useEffect(() => {
-    setPreviewGlobal = setP;
-    const hide = () => setP(null);
+    setPreviewGlobal = (x) => {
+      openedAt.current = Date.now();
+      setP(x);
+    };
+    // Подсказка при наведении прячется при прокрутке и нажатии; окно по касанию закрывается само.
+    const hide = () => setP((cur) => (cur && !cur.modal ? null : cur));
     window.addEventListener('scroll', hide, true);
     window.addEventListener('mousedown', hide, true);
     return () => {
@@ -86,6 +161,29 @@ export function CardPreview() {
     };
   }, []);
   if (!p) return null;
+  if (p.modal) {
+    const move = p.onMove;
+    return (
+      <div
+        className="overlay preview-modal"
+        onClick={() => {
+          // Палец, который только что открыл карту долгим нажатием, не должен сразу её закрыть.
+          if (Date.now() - openedAt.current > 350) setP(null);
+        }}
+      >
+        <div className="preview-box">
+          <GameCard id={p.id} prof={p.prof} size="lg" nopreview />
+          {move && (
+            <div className="preview-move" onClick={(e) => e.stopPropagation()}>
+              <button onClick={() => move(-1)}>◀ Левее</button>
+              <button onClick={() => move(1)}>Правее ▶</button>
+            </div>
+          )}
+          <div className="hint">Нажмите, чтобы закрыть</div>
+        </div>
+      </div>
+    );
+  }
   const big = !!artUrl(p.id);
   const W = big ? 300 : 220;
   const H = big ? 420 : 320;

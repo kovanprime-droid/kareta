@@ -85,7 +85,7 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
         <div>
           <p>Вас атакуют. Можно сыграть Священника до выбора поддержки.</p>
           {priv.priest && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Священника</button>}{' '}
-          <button className="ok" data-hotkey="Space" onClick={() => ctx.act({ type: 'ok' })}>Ок (Пробел)</button>
+          <button className="ok" data-hotkey="Space" onClick={() => ctx.act({ type: 'ok' })}>Ок <span className="hk">(Пробел)</span></button>
         </div>
       );
     case 'support':
@@ -103,7 +103,14 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
                   data-hotkey={s === 'att' ? 'KeyA' : s === 'def' ? 'KeyD' : undefined}
                   onClick={() => ctx.act({ type: 'support', side: s })}
                 >
-                  {s === 'none' ? 'Не участвую' : `${s === 'att' ? '⚔' : '🛡'} За ${who ? nm(who) : sideName(s)} (${s === 'att' ? 'A' : 'D'})`}
+                  {s === 'none' ? (
+                    'Не участвую'
+                  ) : (
+                    <>
+                      {`${s === 'att' ? '⚔' : '🛡'} За ${who ? nm(who) : sideName(s)} `}
+                      <span className="hk">({s === 'att' ? 'A' : 'D'})</span>
+                    </>
+                  )}
                 </button>
               );
             })}
@@ -266,7 +273,7 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
       </p>
       <div className="actions">
         <button className="big" data-hotkey="KeyT" disabled={!can('trade')} onClick={() => setMode('trade')}>
-          ⇄ Обмен (T)
+          ⇄ Обмен <span className="hk">(T)</span>
         </button>
         <button
           className="big"
@@ -275,13 +282,13 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
           onClick={() => setMode('attack')}
           title={priv.attackBlocked ? `Атака запрещена (${priv.attackBlocked === 'shackles' ? 'Кандалы' : 'Парламентёр'})` : ''}
         >
-          ⚔ Атака (A)
+          ⚔ Атака <span className="hk">(A)</span>
         </button>
         <button className="big" data-hotkey="KeyV" disabled={!can('declare')} onClick={() => setMode('declare')}>
-          ★ Победа (V)
+          ★ Победа <span className="hk">(V)</span>
         </button>
         <button className="big" data-hotkey="KeyE" disabled={!can('pass')} onClick={() => act({ type: 'pass' })}>
-          ⏭ Пропуск хода (E)
+          ⏭ Пропуск хода <span className="hk">(E)</span>
         </button>
         <button className="big" disabled={!priv.canPlayProfession} onClick={() => setMode('profession')}>
           ⚜ Профессия
@@ -299,11 +306,11 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
       <div className="row endturn">
         {main.length === 0 ? (
           <button className="ok big" data-hotkey="Space" onClick={() => act({ type: 'endTurn' })}>
-            Закончить ход (Пробел)
+            Закончить ход <span className="hk">(Пробел)</span>
           </button>
         ) : (
           <button className="link" data-hotkey="Space" onClick={() => act({ type: 'endTurn' })}>
-            закончить ход без действия (Пробел)
+            закончить ход без действия <span className="hk">(Пробел)</span>
           </button>
         )}
       </div>
@@ -489,7 +496,7 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
       ))}
       <div className="row">
         <button className="ok" data-hotkey="Space" onClick={() => act({ type: 'ok' })}>
-          Ок (Пробел)
+          Ок <span className="hk">(Пробел)</span>
         </button>
       </div>
     </div>
