@@ -183,6 +183,9 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 /* ---------- Перетаскивание ---------- */
 .dragslot { cursor: grab; }
 .dragslot.dragging { opacity: .4; }
+.dragghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -60%) scale(1.15); filter: drop-shadow(0 8px 16px rgba(0,0,0,.6)); }
+.dragghost .gcard { width: 76px; height: 106px; }
+.handcards .dragslot { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 
 /* ---------- Стрелки ---------- */
 .arrow { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: visible; }

@@ -30,7 +30,7 @@ export function useMedia(query: string) {
   return m;
 }
 
-const LONG_PRESS_MS = 450;
+export const LONG_PRESS_MS = 450;
 
 /** Карта «как карта»: рамка, значок, название, текст. */
 export function GameCard({
@@ -137,7 +137,7 @@ type PreviewReq =
   | { id: string; prof: boolean; modal: true; onMove?: (dir: -1 | 1) => void }
   | null;
 let setPreviewGlobal: ((p: PreviewReq) => void) | null = null;
-function showPreview(p: PreviewReq) {
+export function showPreview(p: PreviewReq) {
   setPreviewGlobal?.(p);
 }
 
