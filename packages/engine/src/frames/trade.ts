@@ -1,5 +1,5 @@
 // Обмен: предложение → ответ → окно вмешательства → передача → обменные свойства.
-import { BAGS, LUGGAGE, TRADE_EFFECT } from '../data';
+import { BAGS, LUGGAGE, TRADE_EFFECT, VICTORY } from '../data';
 import type { FrameHandler } from '../engine';
 import {
   addLog,
@@ -48,6 +48,8 @@ export function validateTrade(
   if (a.diplomat !== undefined) {
     check(professionAvailable(s, pid, 'diplomat'), 'У вас нет доступного Дипломата');
     check(LUGGAGE.some((d) => d.id === a.diplomat), 'Назовите предмет');
+    // Решение 8.12: пока колода пуста, Сумки — это Ключ и Кубок, назвать «Сумку» нельзя.
+    check(!(s.deck.length === 0 && a.diplomat.startsWith('bag_')), 'Колода пуста: Сумки сейчас считаются Ключом и Кубком');
   }
   if (a.marauder) check(professionAvailable(s, pid, 'marauder'), 'У вас нет доступного Мародёра');
   check(!(a.diplomat !== undefined && a.marauder), 'Только одна профессия');
@@ -318,7 +320,11 @@ export const tradeHandler: FrameHandler = {
         if (f.diplomat) {
           // Решение 8.11: «Сумка» — любая сумка, конкретную (организации А или Б) потребовать нельзя.
           const isBag = (id: string) => id.startsWith('bag_');
-          const named = legalResponses(s, f).find((c) => c.id === f.diplomat || (isBag(c.id) && isBag(f.diplomat)));
+          // Решение 8.12: пока колода пуста, Сумка организации считается её победным предметом (Ключом или Кубком).
+          const asVictory = (id: string) => s.deck.length === 0 && BAGS[id] !== undefined && VICTORY[f.diplomat] === BAGS[id];
+          const legal = legalResponses(s, f);
+          const named =
+            legal.find((c) => c.id === f.diplomat || (isBag(c.id) && isBag(f.diplomat))) ?? legal.find((c) => asVictory(c.id));
           if (named) {
             // У партнёра есть названный предмет: отказаться нельзя.
             toLimbo(s, f.partner, named.uid);

@@ -386,7 +386,7 @@ function TradeForm({ g, nm, act, others, prof, back }: Ctx & { others: string[];
           Дипломат (необязательно): назвать предмет{' '}
           <select value={named} onChange={(e) => setNamed(e.target.value)}>
             <option value="">— не играть Дипломата —</option>
-            {ALL_LUGGAGE.filter((id) => id !== 'bag_b').map((id) => ( // Сумка одна (решение 8.11)
+            {ALL_LUGGAGE.filter((id) => id !== 'bag_b' && !(id === 'bag_a' && g.deckCount === 0)).map((id) => ( // Сумка одна (8.11); колода пуста — Сумку не назвать (8.12)
               <option key={id} value={id}>
                 {cardName(id)}
               </option>
