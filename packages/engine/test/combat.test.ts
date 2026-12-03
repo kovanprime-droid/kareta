@@ -21,7 +21,7 @@ describe('Стычка (спецификация 5)', () => {
     // В общем журнале выбор без содержимого (решение 6.6).
     expect(lastLog(s, 'winnerChoice')).toEqual(expect.objectContaining({ choice: 'info' }));
     expect(JSON.stringify(s.log)).not.toContain('"affiliation":');
-    s = okAll(s); // окно Страховщика
+    // Решение 8.8: Страховщика нет — окна после действия победителя нет.
     expect(s.prompt?.kind).toBe('turn');
   });
 
@@ -306,6 +306,9 @@ describe('Стычка (спецификация 5)', () => {
     s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
     s = okAll(okAll(s));
     s = act(s, P(0), { type: 'choose', value: 'info' });
+    // Решение 8.8: окно только у проигравшего Страховщика.
+    expect((s.prompt!.public as any).window).toBe('afterWinner');
+    expect(s.prompt!.players).toEqual([P(1)]);
     expect(opts(s, P(1)).map((o) => o.id)).toEqual(['insurer']);
     s = playProf(s, P(1));
     expect(hand(s, P(1))).toEqual(['gloves', 'victory_a']);
