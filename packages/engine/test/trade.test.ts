@@ -174,6 +174,22 @@ describe('Обменные свойства', () => {
     expect(lastLog(s3, 'tradeEffect')).toMatchObject({ card: 'privilege', player: P(1) });
   });
 
+  it('решение о свойстве получает свой таймер, а не остаток окна реакции', () => {
+    const before = (() => {
+      let s = scenario({ players: [{ hand: ['bag_a', 'net'] }, { hand: ['coat', 'whip'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+      s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'bag_a') });
+      s = act(s, P(1), { type: 'respond', uids: [uid(s, P(1), 'coat')] });
+      return s;
+    })();
+    expect(before.prompt?.kind).toBe('window');
+    const s = okAll(before);
+    expect(s.prompt?.kind).toBe('tradeEffect');
+    expect(s.prompt?.timer).toBe('choice');
+    expect(s.prompt?.timerId).not.toBe(before.prompt?.timerId);
+    const s2 = act(s, s.prompt!.players[0], { type: 'choose', value: { use: false } });
+    if (s2.prompt?.kind === 'tradeEffect') expect(s2.prompt.timerId).not.toBe(s.prompt!.timerId);
+  });
+
   it('Сумка: отдавший берёт карту из колоды', () => {
     let s = tradeAndUse('bag_a', 'dagger', { spec: { deck: ['gloves'] } });
     s = act(s, P(0), { type: 'choose', value: { use: true } });
