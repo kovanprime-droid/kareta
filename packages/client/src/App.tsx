@@ -3,7 +3,7 @@ import { DEFAULT_TIMERS, characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, savedSpectator, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
-import { Avatar, CardBack, CardPreview, GameCard, GotItButton, PHONE_QUERY, affCard, useMedia } from './ui';
+import { Avatar, CardBack, CardPreview, GameCard, GotItButton, LONG_PRESS_MS, PHONE_QUERY, affCard, showPreview, useMedia } from './ui';
 import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
@@ -894,18 +894,100 @@ function Me({ me: m, nm }: { g: PlayerView; me: NonNullable<PlayerView['me']>; n
     return i < 0 ? Infinity : i;
   };
   const ordered = [...m.hand].sort((a, b) => pos(a.uid) - pos(b.uid));
-  // На телефоне перетаскивания нет: карту двигают кнопками «Левее/Правее» в крупном показе.
   const latest = useRef(ordered);
   latest.current = ordered;
   const touch = useMedia('(hover: none)');
-  const move = (uid: string) => (dir: -1 | 1) => {
-    const ids = latest.current.map((x) => x.uid);
-    const i = ids.indexOf(uid);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    setOrder(ids);
-  };
+  const handRef = useRef<HTMLDivElement>(null);
+  const [ghost, setGhost] = useState<{ id: string; x: number; y: number } | null>(null);
+  // Телефон: зажал — карта крупно; зажал и потащил — карта переезжает на новое место в руке.
+  useEffect(() => {
+    const el = handRef.current;
+    if (!touch || !el) return;
+    let st: { uid: string; id: string; x: number; y: number; t: number; fired: boolean; dragging: boolean } | null = null;
+    const slotAt = (t: EventTarget | null) => (t instanceof Element ? (t.closest('.dragslot') as HTMLElement | null) : null);
+    const start = (e: TouchEvent) => {
+      const slot = slotAt(e.target);
+      if (!slot || e.touches.length !== 1) return;
+      const p = e.touches[0];
+      const uid = slot.dataset.uid!;
+      const s = { uid, id: slot.dataset.id!, x: p.clientX, y: p.clientY, t: 0, fired: false, dragging: false };
+      s.t = window.setTimeout(() => {
+        s.fired = true;
+        showPreview({ id: s.id, prof: false, modal: true });
+      }, LONG_PRESS_MS);
+      st = s;
+    };
+    const move = (e: TouchEvent) => {
+      if (!st) return;
+      const p = e.touches[0];
+      const d = Math.hypot(p.clientX - st.x, p.clientY - st.y);
+      if (!st.fired) {
+        // Сдвинул палец раньше, чем открылась карта, — это прокрутка страницы.
+        if (d > 10) {
+          clearTimeout(st.t);
+          st = null;
+        }
+        return;
+      }
+      e.preventDefault(); // карта уже «в руке»: страница не прокручивается
+      if (!st.dragging && d > 12) {
+        st.dragging = true;
+        showPreview(null);
+        setDrag(st.uid);
+      }
+      if (!st.dragging) return;
+      setGhost({ id: st.id, x: p.clientX, y: p.clientY });
+      // Новое место — по ближайшему центру карты под пальцем.
+      const slots = [...el.querySelectorAll<HTMLElement>('.dragslot')];
+      let best = -1;
+      let bestD = Infinity;
+      slots.forEach((s, i) => {
+        const r = s.getBoundingClientRect();
+        const dd = Math.hypot(p.clientX - (r.left + r.width / 2), p.clientY - (r.top + r.height / 2));
+        if (dd < bestD) {
+          bestD = dd;
+          best = i;
+        }
+      });
+      const ids = latest.current.map((x) => x.uid);
+      const from = ids.indexOf(st.uid);
+      if (best >= 0 && from >= 0 && best !== from) {
+        ids.splice(from, 1);
+        ids.splice(best, 0, st.uid);
+        setOrder(ids);
+      }
+    };
+    const end = (e: TouchEvent) => {
+      if (!st) return;
+      clearTimeout(st.t);
+      if (st.dragging) {
+        setDrag(null);
+        setGhost(null);
+      }
+      if (st.fired) e.preventDefault(); // не превращать отпускание в нажатие
+      else if (!st.dragging) showPreview({ id: st.id, prof: false, modal: true }); // короткое касание — тоже крупно
+      st = null;
+    };
+    const cancel = () => {
+      if (st) clearTimeout(st.t);
+      st = null;
+      setDrag(null);
+      setGhost(null);
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end, { passive: false });
+    el.addEventListener('touchcancel', cancel);
+    const noMenu = (e: Event) => e.preventDefault();
+    el.addEventListener('contextmenu', noMenu);
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', cancel);
+      el.removeEventListener('contextmenu', noMenu);
+    };
+  }, [touch]);
   return (
     <div className="mine-area">
       <div className="mestatus">
@@ -926,10 +1008,12 @@ function Me({ me: m, nm }: { g: PlayerView; me: NonNullable<PlayerView['me']>; n
             {m.profession.used ? ', использована' : ''}
           </div>
         </div>
-        <div className="handcards" style={{ ['--n' as any]: m.hand.length }}>
+        <div className="handcards" ref={handRef} style={{ ['--n' as any]: m.hand.length }}>
           {ordered.map((c) => (
             <div
               key={c.uid}
+              data-uid={c.uid}
+              data-id={c.id}
               draggable={!touch}
               className={'dragslot' + (drag === c.uid ? ' dragging' : '')}
               onDragStart={(e) => {
@@ -946,11 +1030,16 @@ function Me({ me: m, nm }: { g: PlayerView; me: NonNullable<PlayerView['me']>; n
                 }
               }}
             >
-              <GameCard id={c.id} onMove={touch ? move(c.uid) : undefined} />
+              <GameCard id={c.id} nopreview={touch} />
             </div>
           ))}
           {m.hand.length === 0 && <span className="hint">У вас нет карт багажа</span>}
         </div>
+        {ghost && (
+          <div className="dragghost" style={{ left: ghost.x, top: ghost.y }}>
+            <GameCard id={ghost.id} nopreview />
+          </div>
+        )}
       </div>
     </div>
   );
