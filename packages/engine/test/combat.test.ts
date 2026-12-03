@@ -294,6 +294,17 @@ describe('Стычка (спецификация 5)', () => {
     expect(hand(s, P(0))).toEqual(['dagger', 'victory_a']);
   });
 
+  it('победитель ничего не взял — публичная запись в журнале для всех', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['victory_a', 'gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'luggage' });
+    s = act(s, P(0), { type: 'choose', value: null });
+    expect(lastLog(s, 'winnerTookNothing')).toMatchObject({ player: P(0), from: P(1) });
+    expect(hand(s, P(1)).sort()).toEqual(['gloves', 'victory_a']);
+  });
+
   it('решение 4.8: забрали единственную карту — победитель отдаёт любую свою, включая Замок', () => {
     let s = scenario({ players: [{ hand: ['dagger', 'lock'] }, { hand: ['victory_a'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
     s = attack(s, P(0), P(1));

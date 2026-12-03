@@ -677,6 +677,7 @@ export const combatHandler: FrameHandler = {
         check(a.type === 'choose', 'Выберите карту или откажитесь');
         const { winner: W, loser: L } = f.result;
         if (a.value === null) {
+          addLog(s, { type: 'winnerTookNothing', player: W, from: L });
           setStep(f, 'insurer');
           return;
         }
