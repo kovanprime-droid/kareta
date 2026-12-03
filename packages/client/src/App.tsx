@@ -394,7 +394,10 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   const seen = useRef<number>(latest());
   const [shown, setShown] = useState<any>(null);
   useEffect(() => {
-    const fresh = g.privateLog.filter((e: any) => REVEAL_TYPES.has(e.type) && e.n > seen.current);
+    // Багаж проигравшего победитель сразу видит в окне выбора карты — отдельное «Вы узнали» не нужно.
+    const choosing = g.prompt?.mine && g.prompt.kind === 'winnerTake';
+    const fresh = g.privateLog.filter((e: any) => REVEAL_TYPES.has(e.type) && e.n > seen.current && !(choosing && e.type === 'sawHand'));
+    seen.current = Math.max(seen.current, latest());
     if (fresh.length) {
       seen.current = latest();
       setShown(fresh[fresh.length - 1]);
