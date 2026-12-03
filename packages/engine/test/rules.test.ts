@@ -355,8 +355,26 @@ describe('Профессии своего хода', () => {
     const pr = s.prompt!.private[P(0)] as any;
     const id = (x: string) => pr.pool.find((u: string) => s.players[0].hand.find((c) => c.uid === u)?.id === x);
     reject(s, P(0), { type: 'choose', value: { [id('bribe')]: P(2), [id('net')]: P(0), [id('rum')]: P(1) } });
+    // Решение 8.9: каждый, включая Революционера, получает ровно одну карту.
+    reject(s, P(0), { type: 'choose', value: { [id('bribe')]: P(0), [id('net')]: P(0), [id('rum')]: P(2) } });
     s = act(s, P(0), { type: 'choose', value: { [id('bribe')]: P(0), [id('net')]: P(2), [id('rum')]: P(1) } });
     expect(hand(s, P(0))).toEqual(['bribe', 'dagger']);
     expect(hand(s, P(2))).toEqual(['net', 'whip']);
+  });
+
+  it('решение 8.9: Революционер раздаёт по одной карте всем, включая себя; по таймауту всё возвращается', () => {
+    let s = scenario({ players: [{ hand: ['net', 'dagger'], prof: 'revolutionary' }, { hand: ['rum', 'gloves'] }, { hand: ['whip', 'coat'] }] });
+    s = okAll(act(s, P(0), { type: 'playProfession' }));
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(0), 'net') });
+    s = act(s, P(1), { type: 'choose', value: uid(s, P(1), 'rum') });
+    s = act(s, P(2), { type: 'choose', value: uid(s, P(2), 'whip') });
+    const pr = s.prompt!.private[P(0)] as any;
+    const id = (x: string) => pr.pool.find((u: string) => s.players[0].hand.find((c) => c.uid === u)?.id === x);
+    // Себе две карты оставить нельзя.
+    reject(s, P(0), { type: 'choose', value: { [id('net')]: P(0), [id('rum')]: P(0), [id('whip')]: P(1) } });
+    s = act(s, P(0), { type: 'choose', value: { [id('net')]: P(1), [id('rum')]: P(2), [id('whip')]: P(0) } });
+    expect(hand(s, P(0))).toEqual(['dagger', 'whip']);
+    expect(hand(s, P(1))).toEqual(['gloves', 'net']);
+    expect(hand(s, P(2))).toEqual(['coat', 'rum']);
   });
 });

@@ -105,30 +105,21 @@ function revCards(s: GameState, pid: PlayerId): Card[] {
   return player(s, pid).hand.filter((c) => !isActiveBribe(s, c)); // Замок можно отдать (комментарий к Замку)
 }
 
-/** Проверка перераспределения: каждый отдавший (кроме Революционера) получает ровно одну карту, остальные — Революционеру. */
+/** Проверка перераспределения (решение 8.9): каждый отдавший, включая Революционера, получает ровно одну карту. */
 function validRevAssign(s: GameState, f: Frame, value: any): string | null {
   if (!value || typeof value !== 'object') return 'Распределите все карты';
   const R: PlayerId = f.player;
   const pool: string[] = f.pool;
   const forced: string[] = f.forced;
+  const givers = Object.keys(f.given);
   const count = new Map<PlayerId, number>();
   for (const uid of pool) {
     const to = value[uid];
-    if (!s.players.some((p) => p.id === to)) return 'Каждую карту нужно кому-то отдать';
+    if (!givers.includes(to)) return 'Отдавать можно только тем, кто отдал карту';
     if (forced.includes(uid) && to !== R) return 'Полученную Взятку Революционер оставляет себе';
     count.set(to, (count.get(to) ?? 0) + 1);
   }
-  const givers = Object.keys(f.given).filter((p) => p !== R);
-  const free = pool.length - forced.length;
-  const needEach = Math.min(givers.length, free);
-  let served = 0;
-  for (const [to, n] of count) {
-    if (to === R) continue;
-    if (!givers.includes(to)) return 'Отдавать можно только тем, кто отдал карту';
-    if (n !== 1) return 'Каждый получает ровно одну карту';
-    served++;
-  }
-  if (served !== needEach) return 'Каждый отдавший должен получить карту';
+  for (const g of givers) if (count.get(g) !== 1) return 'Каждый получает ровно одну карту';
   return null;
 }
 
@@ -200,16 +191,16 @@ export const revolutionHandler: FrameHandler = {
   },
 };
 
-/** По умолчанию: вернуть карты прежним владельцам (полученную Взятку — оставить). */
+/** По умолчанию: вернуть карты прежним владельцам; полученную Взятку Революционер оставляет, а свою карту отдаёт её владельцу. */
 export function defaultRevAssign(s: GameState, f: Frame): Record<string, PlayerId> {
   const R: PlayerId = f.player;
   const res: Record<string, PlayerId> = {};
-  const givers = Object.keys(f.given).filter((p) => p !== R);
-  const unserved = givers.filter((g) => !(f.pool as string[]).some((u) => f.origin[u] === g && !f.forced.includes(u)));
-  for (const uid of f.pool as string[]) {
-    if (f.forced.includes(uid)) res[uid] = R;
-    else if (f.origin[uid] !== R) res[uid] = f.origin[uid];
-    else res[uid] = unserved.shift() ?? R;
+  for (const uid of f.pool as string[]) res[uid] = f.origin[uid];
+  for (const uid of f.forced as string[]) {
+    const from = f.origin[uid];
+    const mine = (f.pool as string[]).find((u) => f.origin[u] === R);
+    res[uid] = R;
+    if (mine) res[mine] = from;
   }
   return res;
 }
