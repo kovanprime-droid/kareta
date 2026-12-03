@@ -125,26 +125,35 @@ describe('Обмен (спецификация 4)', () => {
     }
   });
 
-  it('решение 8.12: колода пуста — Сумка считается Ключом/Кубком, назвать «Сумку» нельзя', () => {
+  it('решение 8.12: колода пуста — Сумка считается Ключом/Кубком, «Сумка» не подходит, выбор за партнёром', () => {
     const mk = (p1: string[]) =>
       scenario({ players: [{ hand: ['dagger'], prof: 'diplomat' }, { hand: p1 }, { hand: ['rum'] }, { hand: ['net'] }], deck: [], deckExact: true });
     const trade = (s: any, named: string) => {
       s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), diplomat: named });
-      s = okAll(s);
-      s = okAll(s);
+      return okAll(s); // окно Рома
+    };
+    const finish = (s: any) => {
+      s = okAll(s); // окно вмешательства
       while (s.prompt?.kind === 'tradeEffect') s = act(s, s.prompt.players[0], { type: 'choose', value: { use: false } });
       return s;
     };
     // Назвал Ключ — Сумка А подходит.
-    expect(hand(trade(mk(['bag_a', 'gloves']), 'victory_a'), P(0))).toEqual(['bag_a']);
+    expect(hand(finish(trade(mk(['bag_a', 'gloves']), 'victory_a')), P(0))).toEqual(['bag_a']);
     // Назвал Кубок — Сумка А не подходит (это Ключ): партнёр показывает руку.
-    const miss = trade(mk(['bag_a', 'gloves']), 'victory_b');
-    expect(miss.prompt?.kind).toBe('tradeResponse');
-    // Есть и Ключ, и Сумка А — отдаётся Ключ.
-    expect(hand(trade(mk(['bag_a', 'victory_a']), 'victory_a'), P(0))).toEqual(['victory_a']);
-    // «Сумку» назвать нельзя.
-    const s = mk(['bag_a', 'gloves']);
-    reject(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), diplomat: 'bag_a' }, 'Колода пуста');
+    expect(trade(mk(['bag_a', 'gloves']), 'victory_b').prompt?.kind).toBe('tradeResponse');
+    // Назвал «Сумку» — при пустой колоде её нет: партнёр показывает руку.
+    const bag = trade(mk(['bag_a', 'gloves']), 'bag_a');
+    expect(bag.prompt?.kind).toBe('tradeResponse');
+    expect(priv(bag, P(0), 'sawHand')).toMatchObject({ player: P(1) });
+    // Есть и Ключ, и Сумка А — партнёр выбирает сам.
+    let s = trade(mk(['bag_a', 'victory_a', 'gloves']), 'victory_a');
+    expect(s.prompt?.kind).toBe('diplomatGive');
+    expect(s.prompt?.players).toEqual([P(1)]);
+    const cards = (s.prompt!.private[P(1)] as any).cards as { uid: string; id: string }[];
+    expect(cards.map((c) => c.id).sort()).toEqual(['bag_a', 'victory_a']);
+    reject(s, P(1), { type: 'choose', value: uid(s, P(1), 'gloves') });
+    s = act(s, P(1), { type: 'choose', value: cards.find((c) => c.id === 'bag_a')!.uid });
+    expect(hand(finish(s), P(0))).toEqual(['bag_a']);
   });
 
   it('решение 3.5: Дипломат — если предмета нет, партнёр показывает руку и может отказаться', () => {

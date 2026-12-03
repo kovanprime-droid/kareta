@@ -89,6 +89,8 @@ export function randomAction(s: GameState, pid: PlayerId, r: () => number): Acti
       return { type: 'choose', value: { uid: (pickOf(r, priv.cards) as any).uid, mode: r() < 0.5 ? 'perform' : 'forbid' } };
     case 'unemployedPick':
       return { type: 'choose', value: pickOf(r, priv.options) };
+    case 'diplomatGive':
+      return { type: 'choose', value: (pickOf(r, priv.cards) as any).uid };
     case 'resellerAdd':
       return { type: 'choose', value: anyCard() };
     case 'clairvoyantPick': {

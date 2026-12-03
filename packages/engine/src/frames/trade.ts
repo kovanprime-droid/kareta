@@ -48,8 +48,6 @@ export function validateTrade(
   if (a.diplomat !== undefined) {
     check(professionAvailable(s, pid, 'diplomat'), 'У вас нет доступного Дипломата');
     check(LUGGAGE.some((d) => d.id === a.diplomat), 'Назовите предмет');
-    // Решение 8.12: пока колода пуста, Сумки — это Ключ и Кубок, назвать «Сумку» нельзя.
-    check(!(s.deck.length === 0 && a.diplomat.startsWith('bag_')), 'Колода пуста: Сумки сейчас считаются Ключом и Кубком');
   }
   if (a.marauder) check(professionAvailable(s, pid, 'marauder'), 'У вас нет доступного Мародёра');
   check(!(a.diplomat !== undefined && a.marauder), 'Только одна профессия');
@@ -311,6 +309,26 @@ function applyEffect(s: GameState, f: Frame, e: EffectEntry, params: any): void 
   }
 }
 
+/** Карты партнёра, подходящие под требование Дипломата (решения 3.5, 8.11, 8.12). */
+function diplomatMatches(s: GameState, f: Frame): Card[] {
+  const named: string = f.diplomat;
+  const isBag = (id: string) => id.startsWith('bag_');
+  return legalResponses(s, f).filter((c) => {
+    // Пока колода пуста, Сумки — это Ключ и Кубок: «Сумки» как таковой нет, а Ключ (Кубок) — это и Сумка своей организации.
+    if (s.deck.length === 0) return !isBag(named) && (c.id === named || (BAGS[c.id] !== undefined && VICTORY[named] === BAGS[c.id]));
+    // «Сумка» — любая сумка, конкретную потребовать нельзя.
+    return c.id === named || (isBag(c.id) && isBag(named));
+  });
+}
+
+function diplomatGive(s: GameState, f: Frame, uid: string): void {
+  toLimbo(s, f.partner, uid);
+  f.response = [uid];
+  addLog(s, { type: 'tradeAccepted', from: f.offerer, to: f.partner, forced: true });
+  f.step = 'intervene';
+  delete f.tid;
+}
+
 // ---------- Кадр обмена ----------
 
 export const tradeHandler: FrameHandler = {
@@ -318,19 +336,17 @@ export const tradeHandler: FrameHandler = {
     switch (f.step) {
       case 'diplomat': {
         if (f.diplomat) {
-          // Решение 8.11: «Сумка» — любая сумка, конкретную (организации А или Б) потребовать нельзя.
-          const isBag = (id: string) => id.startsWith('bag_');
-          // Решение 8.12: пока колода пуста, Сумка организации считается её победным предметом (Ключом или Кубком).
-          const asVictory = (id: string) => s.deck.length === 0 && BAGS[id] !== undefined && VICTORY[f.diplomat] === BAGS[id];
-          const legal = legalResponses(s, f);
-          const named =
-            legal.find((c) => c.id === f.diplomat || (isBag(c.id) && isBag(f.diplomat))) ?? legal.find((c) => asVictory(c.id));
-          if (named) {
+          const matches = diplomatMatches(s, f);
+          if (matches.length) {
             // У партнёра есть названный предмет: отказаться нельзя.
-            toLimbo(s, f.partner, named.uid);
-            f.response = [named.uid];
-            addLog(s, { type: 'tradeAccepted', from: f.offerer, to: f.partner, forced: true });
-            f.step = 'intervene';
+            // Решение 8.12: подходят разные карты (Ключ и Сумка А при пустой колоде) — партнёр выбирает сам.
+            if (new Set(matches.map((c) => c.id)).size > 1) {
+              f.choices = matches.map((c) => c.uid);
+              f.step = 'diplomatGive';
+              delete f.tid;
+              return;
+            }
+            diplomatGive(s, f, matches[0].uid);
             return;
           }
           // Решение 3.5: показывает руку Дипломату, дальше обычный обмен.
@@ -338,6 +354,13 @@ export const tradeHandler: FrameHandler = {
           addLog(s, { type: 'diplomatMiss', player: f.partner });
         }
         f.step = 'respond';
+        return;
+      }
+      case 'diplomatGive': {
+        const hand = player(s, f.partner).hand;
+        setPrompt(s, f, 'diplomatGive', [f.partner], 'choice', { player: f.partner, from: f.offerer }, {
+          [f.partner]: { named: f.diplomat, cards: f.choices.map((u: string) => ({ uid: u, id: hand.find((c) => c.uid === u)!.id })) },
+        });
         return;
       }
       case 'respond': {
@@ -427,6 +450,11 @@ export const tradeHandler: FrameHandler = {
 
   input(s, f, pid, a: Action) {
     switch (f.step) {
+      case 'diplomatGive': {
+        check(a.type === 'choose' && f.choices.includes(a.value), 'Выберите одну из подходящих карт');
+        diplomatGive(s, f, a.value);
+        return;
+      }
       case 'respond': {
         const offered = limboCard(s, f.offered).card;
         if (a.type === 'refuse') {
@@ -510,6 +538,8 @@ export const tradeHandler: FrameHandler = {
   timeout(s, f) {
     const P = s.prompt!.players;
     switch (f.step) {
+      case 'diplomatGive':
+        return [{ pid: f.partner, action: { type: 'choose', value: f.choices[0] } }];
       case 'respond': {
         const offered = limboCard(s, f.offered).card;
         if (!mustAccept(offered.id)) return [{ pid: f.partner, action: { type: 'refuse' } }];

@@ -55,6 +55,8 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
       return `${nm(pub.player)} решает, использовать ли обменное свойство`;
     case 'scientistPick':
       return `Учёный ${nm(pub.player)} выбирает карту`;
+    case 'diplomatGive':
+      return `${nm(pub.player)} выбирает, что отдать Дипломату`;
     case 'resellerAdd':
     case 'resellerAssign':
       return `Перекупщик ${nm(pub.player)} распределяет карты`;
@@ -170,6 +172,20 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
       return <TradeEffect {...ctx} priv={priv} />;
     case 'scientistPick':
       return <Scientist {...ctx} priv={priv} />;
+    case 'diplomatGive':
+      return (
+        <div>
+          <p>
+            Дипломат {nm((g.prompt!.public as Any).from)} требует «{cardName(priv.named)}». Колода пуста, поэтому подходит и Сумка. Выберите,
+            что отдать:
+          </p>
+          <div className="cardpick">
+            {(priv.cards as Any[]).map((c) => (
+              <GameCard key={c.uid} id={c.id} onClick={() => ctx.act({ type: 'choose', value: c.uid })} />
+            ))}
+          </div>
+        </div>
+      );
     case 'resellerAdd':
       return (
         <div>
@@ -386,7 +402,7 @@ function TradeForm({ g, nm, act, others, prof, back }: Ctx & { others: string[];
           Дипломат (необязательно): назвать предмет{' '}
           <select value={named} onChange={(e) => setNamed(e.target.value)}>
             <option value="">— не играть Дипломата —</option>
-            {ALL_LUGGAGE.filter((id) => id !== 'bag_b' && !(id === 'bag_a' && g.deckCount === 0)).map((id) => ( // Сумка одна (8.11); колода пуста — Сумку не назвать (8.12)
+            {ALL_LUGGAGE.filter((id) => id !== 'bag_b').map((id) => ( // Сумка одна (решение 8.11)
               <option key={id} value={id}>
                 {cardName(id)}
               </option>
