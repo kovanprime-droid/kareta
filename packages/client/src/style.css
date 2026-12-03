@@ -349,3 +349,10 @@ button { touch-action: manipulation; }
   .handcards { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-start; }
   .handcards .dragslot { flex: 0 1 56px; min-width: 0; }
 }
+
+.timerset { margin: 10px 0; padding: 10px 12px; border: 1px solid rgba(216,178,90,.35); border-radius: 8px; max-width: 520px; }
+.timerset.off { opacity: .55; }
+.timerset-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.timerrow { display: grid; grid-template-columns: 1fr 80px 130px; align-items: center; gap: 10px; margin: 4px 0; }
+.timerrow input { width: 80px; }
+.timerrow input.bad { outline: 2px solid #c0392b; }

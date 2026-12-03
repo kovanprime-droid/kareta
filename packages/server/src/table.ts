@@ -1,7 +1,7 @@
 // Стол: лобби + партия + таймеры. Без сети, чтобы проверять автотестами.
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { abandonGame, applyAction, applyTimeout, characterIds, createGame, getPlayerView } from '@kareta/engine';
-import type { Action, GameState, PlayerView, Rig } from '@kareta/engine';
+import { DEFAULT_TIMERS, abandonGame, applyAction, applyTimeout, characterIds, createGame, getPlayerView } from '@kareta/engine';
+import type { Action, GameState, PlayerView, Rig, TimerKind } from '@kareta/engine';
 
 export interface Seat {
   id: string;
@@ -18,6 +18,8 @@ export interface TableView {
   host: string | null;
   seats: { id: string; name: string; connected: boolean; characterId?: string }[];
   timersOn: boolean;
+  /** Длительность таймеров в секундах (настраивает хозяин стола в лобби). */
+  timers: Record<TimerKind, number>;
   /** Партия с отладочной раздачей (видно всем за столом). */
   debug: boolean;
   game: PlayerView | null;
@@ -53,12 +55,16 @@ export const MAX_PLAYERS = 8;
 export const MIN_PLAYERS = 3;
 /** Решение 6.7: сколько игра ждёт решения отключившегося игрока. */
 export const RECONNECT_WAIT_MS = 5 * 60 * 1000;
+/** Пределы настройки таймеров, секунды. */
+export const TIMER_MIN = 5;
+export const TIMER_MAX = 600;
 
 export class Table {
   seats: Seat[] = [];
   host: string | null = null;
   state: GameState | null = null;
   timersOn = true;
+  timers: Record<TimerKind, number> = { ...DEFAULT_TIMERS };
   debug = false;
   deadline: number | null = null;
   private timer: unknown = null;
@@ -137,10 +143,11 @@ export class Table {
     try {
       next = debug
         ? // Отладка: места в порядке лобби, раздача по заказу хозяина.
-          createGame({ players, seed, shuffleSeats: false, firstPlayer: debug.firstPlayer || undefined, rig: debug.rig ?? {} })
+          createGame({ players, seed, timers: this.timers, shuffleSeats: false, firstPlayer: debug.firstPlayer || undefined, rig: debug.rig ?? {} })
         : createGame({
             players,
             seed,
+            timers: this.timers,
             // Следующая партия: места сохраняются, первым ходит объявивший победу.
             shuffleSeats: prev === null,
             firstPlayer: prev?.result?.by,
@@ -157,6 +164,23 @@ export class Table {
       this.seats.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     }
     this.syncTimer();
+    return null;
+  }
+
+  /** Настройка таймеров хозяином стола до начала партии. Значения — секунды. */
+  setTimers(by: string, values: unknown): string | null {
+    if (by !== this.host) return 'Таймеры настраивает только хозяин стола';
+    if (this.state && this.state.status === 'playing') return 'Таймеры меняются только до начала партии';
+    if (!values || typeof values !== 'object') return 'Неверные значения таймеров';
+    const next = { ...this.timers };
+    for (const k of Object.keys(DEFAULT_TIMERS) as TimerKind[]) {
+      const v = (values as Record<string, unknown>)[k];
+      if (v === undefined) continue;
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < TIMER_MIN || v > TIMER_MAX)
+        return `Таймер — целое число секунд от ${TIMER_MIN} до ${TIMER_MAX}`;
+      next[k] = v;
+    }
+    this.timers = next;
     return null;
   }
 
@@ -278,6 +302,7 @@ export class Table {
       host: this.host,
       seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected, characterId: s.characterId })),
       timersOn: this.timersOn,
+      timers: { ...this.timers },
       debug: !!this.state && this.debug,
       game: this.state && inGame ? getPlayerView(this.state, seatId) : null,
       deadline: this.deadline,
