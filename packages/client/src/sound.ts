@@ -75,11 +75,15 @@ const SYNTH: Record<SoundName, (c: AudioContext) => void> = {
     tone(c, 330, 0, 0.12, 'triangle', 0.3);
     tone(c, 330, 0.16, 0.12, 'triangle', 0.3);
   },
-  // Атака: звон клинка.
+  // Атака: два удара клинков, второй выше первого.
   attack: (c) => {
-    noise(c, 0, 0.35, 0.3);
-    tone(c, 1568, 0, 0.6, 'square', 0.05);
-    tone(c, 2093, 0.02, 0.5, 'sine', 0.08);
+    const clash = (at: number, base: number) => {
+      noise(c, at, 0.25, 0.28);
+      tone(c, base, at, 0.45, 'square', 0.045);
+      tone(c, base * 1.34, at + 0.01, 0.4, 'sine', 0.08);
+    };
+    clash(0, 1175);
+    clash(0.22, 1568);
   },
   // Конец партии: короткие фанфары.
   gameover: (c) => {
