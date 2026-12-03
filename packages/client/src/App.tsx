@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { characterIds } from '@kareta/engine';
+import { DEFAULT_TIMERS, characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
@@ -143,14 +143,85 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
             <input type="checkbox" checked={timersOn} onChange={(e) => setTimersOn(e.target.checked)} /> Таймеры включены
           </label>
           <p className="hint">Для игры одному в нескольких вкладках таймеры удобнее выключить.</p>
+          <TimerSettings v={v} send={send} editable={timersOn} />
           <button disabled={n < 3} onClick={() => send('start', { timersOn })}>
             Начать партию
           </button>
           <DebugPanel v={v} timersOn={timersOn} send={send} />
         </>
       ) : (
-        <p>Ждём, когда хозяин стола начнёт партию.</p>
+        <>
+          <TimerSettings v={v} send={send} />
+          <p>Ждём, когда хозяин стола начнёт партию.</p>
+        </>
       )}
+    </div>
+  );
+}
+
+const TIMER_LABELS: [keyof typeof DEFAULT_TIMERS, string][] = [
+  ['turn', 'Ход'],
+  ['tradeResponse', 'Ответ на обмен'],
+  ['support', 'Выбор стороны в стычке'],
+  ['reaction', 'Окна реакции'],
+  ['choice', 'Решения (свойства карт, выбор победителя и т. п.)'],
+];
+const TIMER_MIN = 5;
+const TIMER_MAX = 600;
+
+/** Таймеры стола: хозяин меняет до начала партии, остальные видят значения. */
+function TimerSettings({ v, send, editable }: { v: TableView; send: Send; editable?: boolean }) {
+  const isHost = v.host === v.you && editable !== undefined;
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const timers = v.timers ?? DEFAULT_TIMERS;
+  const isDefault = TIMER_LABELS.every(([k]) => timers[k] === DEFAULT_TIMERS[k]);
+  const change = (k: string, raw: string) => {
+    setDraft({ ...draft, [k]: raw });
+    const n = Number(raw);
+    if (raw !== '' && Number.isInteger(n) && n >= TIMER_MIN && n <= TIMER_MAX) send('timers', { values: { [k]: n } });
+  };
+  return (
+    <div className={'timerset' + (isHost && !editable ? ' off' : '')}>
+      <div className="timerset-head">
+        <b>Таймеры, секунды</b>
+        {isHost && (
+          <button
+            disabled={isDefault}
+            onClick={() => {
+              setDraft({});
+              send('timers', { values: { ...DEFAULT_TIMERS } });
+            }}
+          >
+            Сбросить
+          </button>
+        )}
+      </div>
+      {TIMER_LABELS.map(([k, label]) => {
+        const raw = draft[k] ?? String(timers[k]);
+        const n = Number(raw);
+        const bad = !(Number.isInteger(n) && n >= TIMER_MIN && n <= TIMER_MAX);
+        return (
+          <label key={k} className="timerrow">
+            <span>{label}</span>
+            {isHost ? (
+              <input
+                type="number"
+                min={TIMER_MIN}
+                max={TIMER_MAX}
+                value={raw}
+                className={bad ? 'bad' : ''}
+                disabled={!editable}
+                onChange={(e) => change(k, e.target.value)}
+                onBlur={() => setDraft(({ [k]: _, ...rest }) => rest)}
+              />
+            ) : (
+              <b>{timers[k]}</b>
+            )}
+            {timers[k] !== DEFAULT_TIMERS[k] && <span className="hint">по умолчанию {DEFAULT_TIMERS[k]}</span>}
+          </label>
+        );
+      })}
+      {isHost && <div className="hint">От {TIMER_MIN} до {TIMER_MAX} секунд. Ожидание отключившегося игрока (5 минут) не настраивается.</div>}
     </div>
   );
 }

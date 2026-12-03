@@ -226,3 +226,25 @@ describe('стол: отключение во время партии (реше�
     expect(t.seats.find((s) => s.id === away)).toBeUndefined();
   });
 });
+
+describe('Настройка таймеров в лобби', () => {
+  it('хозяин меняет таймеры, партия идёт с новыми значениями', () => {
+    const { t } = table3();
+    expect(t.setTimers(t.host!, { turn: 45, choice: 30 })).toBeNull();
+    expect(t.viewFor(t.host!).timers).toMatchObject({ turn: 45, choice: 30, reaction: 15 });
+    expect(t.start(t.host!, true)).toBeNull();
+    expect(t.state!.config.timers.turn).toBe(45);
+    expect(t.deadline).toBe(1000 + 45_000);
+  });
+
+  it('не хозяин, неверные значения и смена во время партии отклоняются', () => {
+    const { t } = table3();
+    const other = t.seats.find((s) => s.id !== t.host)!.id;
+    expect(t.setTimers(other, { turn: 30 })).toMatch(/хозяин/);
+    expect(t.setTimers(t.host!, { turn: 2 })).toMatch(/от 5 до 600/);
+    expect(t.setTimers(t.host!, { turn: 12.5 })).toMatch(/целое/);
+    expect(t.timers.turn).toBe(90);
+    t.start(t.host!, true);
+    expect(t.setTimers(t.host!, { turn: 30 })).toMatch(/до начала/);
+  });
+});
