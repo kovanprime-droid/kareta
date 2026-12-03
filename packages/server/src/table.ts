@@ -1,7 +1,7 @@
 // Стол: лобби + партия + таймеры. Без сети, чтобы проверять автотестами.
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { abandonGame, applyAction, applyTimeout, characterIds, createGame, getPlayerView } from '@kareta/engine';
-import type { Action, GameState, PlayerView } from '@kareta/engine';
+import type { Action, GameState, PlayerView, Rig } from '@kareta/engine';
 
 export interface Seat {
   id: string;
@@ -18,6 +18,8 @@ export interface TableView {
   host: string | null;
   seats: { id: string; name: string; connected: boolean; characterId?: string }[];
   timersOn: boolean;
+  /** Партия с отладочной раздачей (видно всем за столом). */
+  debug: boolean;
   game: PlayerView | null;
   /** Когда истечёт текущий таймер (мс от эпохи сервера), если он идёт. */
   deadline: number | null;
@@ -30,6 +32,21 @@ export interface TableHooks {
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(h: unknown): void;
+  /** Секретный ключ отладочного режима (переменная окружения DEBUG_KEY). Нет ключа — режим выключен. */
+  debugKey?: string;
+}
+
+/** Запрос отладочной партии от хозяина стола. */
+export interface DebugStart {
+  key: string;
+  rig: Rig;
+  /** Кто ходит первым. Нет — случайный игрок. */
+  firstPlayer?: string;
+}
+
+function sameKey(a: string, b: string): boolean {
+  const h = (x: string) => createHash('sha256').update(x).digest();
+  return timingSafeEqual(h(a), h(b));
 }
 
 export const MAX_PLAYERS = 8;
@@ -42,6 +59,7 @@ export class Table {
   host: string | null = null;
   state: GameState | null = null;
   timersOn = true;
+  debug = false;
   deadline: number | null = null;
   private timer: unknown = null;
   private timerFor: number | null = null;
@@ -93,8 +111,19 @@ export class Table {
     return this.seats.find((s) => s.id === seatId)?.connected ?? false;
   }
 
-  start(by: string, timersOn: boolean): string | null {
+  /** Есть ли у ключа право на отладочный режим. */
+  checkDebugKey(key: unknown): string | null {
+    if (!this.hooks.debugKey) return 'Отладочный режим выключен на сервере (не задан DEBUG_KEY)';
+    if (typeof key !== 'string' || !sameKey(key, this.hooks.debugKey)) return 'Неверный ключ отладочного режима';
+    return null;
+  }
+
+  start(by: string, timersOn: boolean, debug?: DebugStart): string | null {
     if (by !== this.host) return 'Начать партию может только хозяин стола';
+    if (debug) {
+      const bad = this.checkDebugKey(debug.key);
+      if (bad) return bad;
+    }
     if (this.state && this.state.status === 'playing') return 'Партия уже идёт';
     const n = this.seats.length;
     const away = this.seats.filter((s) => !s.connected);
@@ -102,14 +131,26 @@ export class Table {
       return `Не все за столом: ${away.map((s) => s.name).join(', ')}. Дождитесь их или вернитесь в лобби, чтобы играть без них.`;
     if (n < MIN_PLAYERS || n > MAX_PLAYERS) return `Нужно от ${MIN_PLAYERS} до ${MAX_PLAYERS} игроков, сейчас ${n}`;
     const prev = this.state;
+    const players = this.seats.map((s) => ({ id: s.id, name: s.name, characterId: s.characterId }));
+    const seed = randomInt(1, 2 ** 31 - 1);
+    let next: GameState;
+    try {
+      next = debug
+        ? // Отладка: места в порядке лобби, раздача по заказу хозяина.
+          createGame({ players, seed, shuffleSeats: false, firstPlayer: debug.firstPlayer || undefined, rig: debug.rig ?? {} })
+        : createGame({
+            players,
+            seed,
+            // Следующая партия: места сохраняются, первым ходит объявивший победу.
+            shuffleSeats: prev === null,
+            firstPlayer: prev?.result?.by,
+          });
+    } catch (e) {
+      return String((e as Error)?.message ?? e);
+    }
     this.timersOn = !!timersOn;
-    this.state = createGame({
-      players: this.seats.map((s) => ({ id: s.id, name: s.name, characterId: s.characterId })),
-      seed: randomInt(1, 2 ** 31 - 1),
-      // Следующая партия: места сохраняются, первым ходит объявивший победу.
-      shuffleSeats: prev === null,
-      firstPlayer: prev?.result?.by,
-    });
+    this.debug = !!debug;
+    this.state = next;
     if (prev === null) {
       // Порядок мест из движка становится порядком за столом.
       const order = this.state.players.map((p) => p.id);
@@ -237,6 +278,7 @@ export class Table {
       host: this.host,
       seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected, characterId: s.characterId })),
       timersOn: this.timersOn,
+      debug: !!this.state && this.debug,
       game: this.state && inGame ? getPlayerView(this.state, seatId) : null,
       deadline: this.deadline,
       waiting: this.waitDeadline !== null ? { players: this.absent(), deadline: this.waitDeadline } : null,

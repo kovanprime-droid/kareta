@@ -23,6 +23,25 @@ export interface NewGameOptions {
   /** Кто ходит первым. По умолчанию — случайный игрок. */
   firstPlayer?: PlayerId;
   timers?: Partial<Record<TimerKind, number>>;
+  /** Отладочная раздача: что задано — кладётся как есть, остальное раздаётся случайно. */
+  rig?: Rig;
+}
+
+/** Отладочная раздача для одного игрока. */
+export interface RigPlayer {
+  profession?: string;
+  affiliation?: Org;
+  /** Карты багажа на руке. Меньше двух — добирается случайными до двух. */
+  hand?: string[];
+}
+
+/** Отладочная раздача (только для проверки ситуаций, в обычной партии не используется). */
+export interface Rig {
+  players?: Record<PlayerId, RigPlayer>;
+  /** Карта принадлежности на столе (только при нечётном числе игроков). */
+  tableOrg?: Org;
+  /** Карты сверху колоды багажа, по порядку: первая вытягивается первой. */
+  deckTop?: string[];
 }
 
 export function characterIds(): string[] {
@@ -72,26 +91,53 @@ export function createGame(opts: NewGameOptions): GameState {
   const free = shuffle(s, characterIds().filter((c) => !taken.has(c)));
 
   // 3. Профессии (Подражатель исключён, решение 6.5 — его нет в cards.json).
-  const profs = shuffle(s, PROFESSIONS.map((p) => p.id));
+  const rig = opts.rig;
+  const rp = (id: PlayerId): RigPlayer => rig?.players?.[id] ?? {};
+  if (rig?.players) {
+    for (const id of Object.keys(rig.players)) {
+      if (!seats.some((p) => p.id === id)) throw new Error(`Отладочная раздача: нет игрока ${id}`);
+    }
+  }
+  const wantProf = seats.map((p) => rp(p.id).profession).filter((x): x is string => !!x);
+  for (const id of wantProf) {
+    if (!PROFESSIONS.some((p) => p.id === id)) throw new Error(`Отладочная раздача: нет профессии ${id}`);
+  }
+  if (new Set(wantProf).size !== wantProf.length) throw new Error('Отладочная раздача: одна профессия выбрана дважды');
+  const profs = shuffle(s, PROFESSIONS.map((p) => p.id).filter((id) => !wantProf.includes(id)));
 
   // 4. Принадлежности.
   const k = AFFILIATIONS_BY_COUNT[n];
-  const affs: Org[] = shuffle(s, [...Array(k).fill('A'), ...Array(k).fill('B')]);
+  const affPool: Org[] = [...Array(k).fill('A'), ...Array(k).fill('B')];
+  const takeAff = (o: Org, who: string) => {
+    const i = affPool.indexOf(o);
+    if (i < 0) throw new Error(`Отладочная раздача: карт принадлежности «${o}» в игре только ${k} (${who})`);
+    affPool.splice(i, 1);
+  };
+  for (const sp of seats) {
+    const o = rp(sp.id).affiliation;
+    if (o) takeAff(o, sp.name);
+  }
+  if (rig?.tableOrg) {
+    if (n % 2 === 0) throw new Error('Отладочная раздача: при чётном числе игроков на столе нет карты принадлежности');
+    takeAff(rig.tableOrg, 'стол');
+  }
+  const affs: Org[] = shuffle(s, affPool);
 
   for (const sp of seats) {
     const p: Player = {
       id: sp.id,
       name: sp.name,
       characterId: sp.characterId ?? free.pop()!,
-      affiliation: affs.pop()!,
-      profession: { id: profs.pop()!, revealed: false, used: false },
+      affiliation: rp(sp.id).affiliation ?? affs.pop()!,
+      profession: { id: rp(sp.id).profession ?? profs.pop()!, revealed: false, used: false },
       hand: [],
     };
     s.players.push(p);
     s.privateLog[p.id] = [];
   }
   s.professionDeck = profs;
-  if (affs.length > 0) s.table.org = affs.pop()!; // нечётное число: одна карта на столе
+  if (rig?.tableOrg) s.table.org = rig.tableOrg;
+  else if (affs.length > 0) s.table.org = affs.pop()!; // нечётное число: одна карта на столе
   if (affs.length !== 0) throw new Error('внутренняя ошибка раздачи принадлежностей');
 
   // 5. Багаж.
@@ -103,11 +149,14 @@ export function createGame(opts: NewGameOptions): GameState {
     for (const c of cards.filter((c) => REMOVED_AT_3.has(c.id))) s.removedCards.push(c);
     cards = cards.filter((c) => !REMOVED_AT_3.has(c.id));
   }
-  const bags = cards.filter((c) => c.id === 'bag_a' || c.id === 'bag_b');
-  const rest = shuffle(s, cards.filter((c) => c.id !== 'bag_a' && c.id !== 'bag_b'));
-  const dealPile = shuffle(s, [...rest.splice(0, 2 * n - 2), ...bags]);
-  for (const p of s.players) p.hand.push(dealPile.pop()!, dealPile.pop()!);
-  s.deck = rest;
+  if (rig) dealRigged(s, rig, cards, n);
+  else {
+    const bags = cards.filter((c) => c.id === 'bag_a' || c.id === 'bag_b');
+    const rest = shuffle(s, cards.filter((c) => c.id !== 'bag_a' && c.id !== 'bag_b'));
+    const dealPile = shuffle(s, [...rest.splice(0, 2 * n - 2), ...bags]);
+    for (const p of s.players) p.hand.push(dealPile.pop()!, dealPile.pop()!);
+    s.deck = rest;
+  }
 
   for (const p of s.players) {
     addPrivate(s, p.id, {
@@ -119,9 +168,37 @@ export function createGame(opts: NewGameOptions): GameState {
   }
 
   // 6. Первый ход.
+  if (opts.firstPlayer && !s.players.some((p) => p.id === opts.firstPlayer)) throw new Error('Первый игрок не за столом');
   const first = opts.firstPlayer ?? pick(s, s.players).id;
   s.currentPlayer = first;
   s.stack.push({ t: 'turn', player: first, step: 'begin' });
   advance(s);
   return s;
+}
+
+/**
+ * Отладочный багаж: заданные карты — на руки и сверху колоды, остальным игрокам
+ * добираются случайные до двух карт. Не заданные Сумки, как и в обычной раздаче,
+ * идут на руки в первую очередь; если свободных мест на руках нет — в колоду.
+ */
+function dealRigged(s: GameState, rig: Rig, cards: Card[], n: number): void {
+  const pool = [...cards];
+  const take = (id: string): Card => {
+    const i = pool.findIndex((c) => c.id === id);
+    if (i < 0) {
+      if (!LUGGAGE.some((d) => d.id === id)) throw new Error(`Отладочная раздача: нет карты ${id}`);
+      if (n === 3 && REMOVED_AT_3.has(id)) throw new Error(`Отладочная раздача: карта ${id} убрана из игры при 3 игроках`);
+      throw new Error(`Отладочная раздача: карта ${id} выбрана больше раз, чем есть в колоде`);
+    }
+    return pool.splice(i, 1)[0];
+  };
+  for (const p of s.players) for (const id of rig.players?.[p.id]?.hand ?? []) p.hand.push(take(id));
+  const top = (rig.deckTop ?? []).map(take);
+  const free = s.players.reduce((a, p) => a + Math.max(0, 2 - p.hand.length), 0);
+  const bags = pool.filter((c) => c.id === 'bag_a' || c.id === 'bag_b');
+  const rest = shuffle(s, pool.filter((c) => c.id !== 'bag_a' && c.id !== 'bag_b'));
+  const dealBags = bags.slice(0, free);
+  const dealPile = shuffle(s, [...rest.splice(0, free - dealBags.length), ...dealBags]);
+  for (const p of s.players) while (p.hand.length < 2) p.hand.push(dealPile.pop()!);
+  s.deck = [...top, ...shuffle(s, [...rest, ...bags.slice(free)])];
 }

@@ -9,6 +9,7 @@ import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
 import { play, useMuted } from './sound';
 import { RulesButton } from './Rules';
+import { DebugBadge, DebugPanel } from './Debug';
 
 type Send = (type: string, payload?: unknown) => void;
 
@@ -20,6 +21,7 @@ export function App() {
       <header>
         <h1>{GAME_NAME}</h1>
         {t.code && <span className="hint">стол {t.code}</span>}
+        <DebugBadge v={t.view} />
         {t.view && t.view.phase !== 'lobby' && <RulesButton className="inhead" />}
         <button className="mute" onClick={toggleMute} title={muted ? 'Включить звук' : 'Выключить звук'}>
           {muted ? '🔇' : '🔊'}
@@ -144,6 +146,7 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
           <button disabled={n < 3} onClick={() => send('start', { timersOn })}>
             Начать партию
           </button>
+          <DebugPanel v={v} timersOn={timersOn} send={send} />
         </>
       ) : (
         <p>Ждём, когда хозяин стола начнёт партию.</p>

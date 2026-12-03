@@ -1,6 +1,7 @@
 import { Room, Client } from '@colyseus/core';
 import { randomInt, randomUUID } from 'node:crypto';
 import { RECONNECT_WAIT_MS, Table } from './table.ts';
+import type { DebugStart } from './table.ts';
 
 /** Код закрытия, когда место за столом заняла другая вкладка того же игрока. */
 export const CLOSE_REPLACED = 4100;
@@ -36,11 +37,13 @@ export class KaretaRoom extends Room {
       now: () => Date.now(),
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
+      debugKey: process.env.DEBUG_KEY?.trim() || undefined,
     });
     this.table.onTimeout = () => this.pushViews();
 
-    this.onMessage('start', (client, msg: { timersOn?: boolean }) => {
-      this.reply(client, this.table.start(this.seat(client), msg?.timersOn !== false));
+    this.onMessage('start', (client, msg: { timersOn?: boolean; debug?: DebugStart }) => {
+      const debug = msg?.debug && typeof msg.debug === 'object' ? msg.debug : undefined;
+      this.reply(client, this.table.start(this.seat(client), msg?.timersOn !== false, debug));
     });
     this.onMessage('avatar', (client, msg: { id?: string | null }) => {
       this.reply(client, this.table.chooseAvatar(this.seat(client), typeof msg?.id === 'string' ? msg.id : null));
