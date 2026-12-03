@@ -413,8 +413,8 @@ function supportChoices(s: GameState, f: Frame, pid: PlayerId): { sides: (Side |
   return { sides: ['att', 'def', 'none'], priest };
 }
 
-function windowPrompt(s: GameState, f: Frame, name: string, opts: (pid: PlayerId) => PlayOption[]): boolean {
-  const waiting = allIds(s).filter((p) => !f.oks.includes(p));
+function windowPrompt(s: GameState, f: Frame, name: string, opts: (pid: PlayerId) => PlayOption[], only?: PlayerId[]): boolean {
+  const waiting = (only ?? allIds(s)).filter((p) => !f.oks.includes(p));
   if (waiting.length === 0) return false;
   const priv: Record<string, Record<string, unknown>> = {};
   for (const p of allIds(s)) priv[p] = { options: opts(p) };
@@ -550,17 +550,15 @@ export const combatHandler: FrameHandler = {
         setPrompt(s, f, 'winnerGiveBack', [W], 'choice', { player: W }, { [W]: { cards } });
         return;
       }
-      case 'insurer':
-        if (
-          !windowPrompt(s, f, 'afterWinner', (p) =>
-            p === f.result.loser && player(s, p).profession.id === 'insurer' && !f.perCombat.includes(`insurer:${p}`)
-              ? [{ kind: 'profession', id: 'insurer' }]
-              : [],
-          )
-        ) {
+      case 'insurer': {
+        // Решение 8.8: окно Страховщика только у проигравшего, если он Страховщик и ещё не играл его в этой стычке.
+        const L = f.result.loser;
+        const can = !!L && player(s, L).profession.id === 'insurer' && !f.perCombat.includes(`insurer:${L}`);
+        if (!can || !windowPrompt(s, f, 'afterWinner', (p) => (p === L ? [{ kind: 'profession', id: 'insurer' }] : []), [L])) {
           cleanup(s, f);
         }
         return;
+      }
       case 'cleanup':
         cleanup(s, f);
         return;
