@@ -114,6 +114,17 @@ describe('Обмен (спецификация 4)', () => {
     expect(pl(s, P(0)).profession.revealed).toBe(true);
   });
 
+  it('решение 8.11: Дипломат называет Сумку — подходит любая сумка', () => {
+    for (const named of ['bag_a', 'bag_b']) {
+      let s = scenario({ players: [{ hand: ['dagger'], prof: 'diplomat' }, { hand: ['bag_b', 'gloves'] }, { hand: ['rum'] }, { hand: ['net'] }] });
+      s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), diplomat: named });
+      s = okAll(s); // окно Рома
+      s = okAll(s); // окно вмешательства
+      while (s.prompt?.kind === 'tradeEffect') s = act(s, s.prompt.players[0], { type: 'choose', value: { use: false } });
+      expect(hand(s, P(0))).toEqual(['bag_b']);
+    }
+  });
+
   it('решение 3.5: Дипломат — если предмета нет, партнёр показывает руку и может отказаться', () => {
     let s = scenario({ players: [{ hand: ['dagger'], prof: 'diplomat' }, { hand: ['victory_a', 'gloves'] }, { hand: ['rum'] }, { hand: ['net'] }] });
     s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), diplomat: 'whip' });
