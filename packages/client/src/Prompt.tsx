@@ -1,3 +1,4 @@
+import { sortByHand, useHandOrder } from './handOrder';
 // Панель решения: что сейчас нужно сделать этому игроку.
 import { useEffect, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
@@ -643,6 +644,7 @@ function TargetThenWinner({ o, t, text, play }: { o: Any; t: any; text: string; 
 
 function TradeResponse({ g, nm, act, priv }: Ctx & { priv: Any }) {
   const [sel, setSel] = useState<string[]>([]);
+  const ord = useHandOrder();
   const idOf = idOfHand(g);
   const count: number = priv.count;
   const from = (g.prompt!.public as Any).from;
@@ -654,7 +656,7 @@ function TradeResponse({ g, nm, act, priv }: Ctx & { priv: Any }) {
         Чем ответить (выберите {count} {count === 1 ? 'карту' : 'карты'}):
       </p>
       <div className="cardpick">
-        {(priv.legal as string[]).map((u) => (
+        {sortByHand(priv.legal as string[], (u) => u, ord).map((u) => (
           <GameCard
             key={u}
             id={idOf(u)}
