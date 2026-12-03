@@ -711,23 +711,31 @@ function RevolutionDistribute({ g, nm, act, priv }: Ctx & { priv: Any }) {
   const pool: string[] = priv.pool;
   const forced: string[] = priv.forced;
   const givers: string[] = priv.givers;
-  const people = [g.you, ...givers.filter((p) => p !== g.you)];
+  // Решение 8.9: каждый отдавший, включая вас, получает ровно одну карту.
+  const people = [...givers.filter((p) => p === g.you), ...givers.filter((p) => p !== g.you)];
   const [to, setTo] = useState<Record<string, string>>(() => Object.fromEntries(forced.map((u) => [u, g.you])));
   const idOf = idOfHand(g);
+  const taken = (pid: string, except: string) => pool.some((u) => u !== except && to[u] === pid);
+  const done = pool.every((u) => to[u]) && people.every((p) => pool.filter((u) => to[u] === p).length === 1);
   return (
     <div>
-      <p>Раздайте карты: каждый, кто отдал карту, получает ровно одну. Остальные остаются вам.</p>
+      <p>Раздайте карты: каждый, кто отдал карту, и вы сами получаете ровно одну.</p>
       {pool.map((u) => (
         <div key={u} className="row">
           <CardLabel id={idOf(u)} text={false} /> (от {nm(priv.origin[u])}) →{' '}
           {forced.includes(u) ? (
             <i>остаётся у вас (Взятка)</i>
           ) : (
-            <PlayerSelect ids={people} nm={(id) => (id === g.you ? 'оставить себе' : nm(id))} value={to[u] ?? null} onChange={(v) => setTo({ ...to, [u]: v })} />
+            <PlayerSelect
+              ids={people.filter((p) => !taken(p, u))}
+              nm={(id) => (id === g.you ? 'себе' : nm(id))}
+              value={to[u] ?? null}
+              onChange={(v) => setTo({ ...to, [u]: v })}
+            />
           )}
         </div>
       ))}
-      <button disabled={pool.some((u) => !to[u])} onClick={() => act({ type: 'choose', value: to })}>
+      <button disabled={!done} onClick={() => act({ type: 'choose', value: to })}>
         Раздать
       </button>
     </div>
