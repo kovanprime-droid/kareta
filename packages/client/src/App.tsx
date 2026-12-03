@@ -3,7 +3,7 @@ import { characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
-import { Avatar, CardBack, CardPreview, GameCard, affCard } from './ui';
+import { Avatar, CardBack, CardPreview, GameCard, PHONE_QUERY, affCard, useMedia } from './ui';
 import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
@@ -207,6 +207,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   const now = useNow(skew);
   useSounds(g);
   useHotkeys();
+  const phone = useMedia(PHONE_QUERY);
   if (!g) return <div className="panel">Вы не участвуете в этой партии.</div>;
   const nm = (id: string) => g.players.find((p) => p.id === id)?.name ?? v.seats.find((s) => s.id === id)?.name ?? id;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : null;
@@ -227,57 +228,72 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
     return null;
   };
   const p = g.prompt;
+  const seat = (pl: PlayerView['players'][number]) => {
+    const a = angle.get(pl.id)!;
+    return (
+      <Seat
+        key={pl.id}
+        pl={pl}
+        me={pl.id === g.you}
+        current={pl.id === g.currentPlayer && g.status === 'playing'}
+        waiting={!!p && p.players.includes(pl.id) && g.status === 'playing'}
+        offline={conn.get(pl.id) === false}
+        role={role(pl.id)}
+        compact={phone}
+        style={phone ? undefined : { left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}
+      />
+    );
+  };
+  const center = (
+    <div className="center">
+      <TableInfo g={g} nm={nm} />
+      {c && <Combat g={g} nm={nm} angle={angle} />}
+      {g.status === 'finished' ? (
+        <GameOver g={g} v={v} nm={nm} send={send} />
+      ) : (
+        p && (
+          <div className={'dialog' + (p.mine ? ' mine' : '')}>
+            <div className="prompthead">
+              <b>{describePrompt(g, nm)}</b>
+              {left !== null && <span className={'timer' + (left <= 5 ? ' low' : '')}>⏱ {left} с</span>}
+            </div>
+            {p.mine ? (
+              <PromptControls key={p.timerId + p.kind} g={g} nm={nm} send={send} />
+            ) : p.kind === 'window' && (p.public as any).window === 'rum' && (p.public as any).player === g.you ? (
+              <p className="rumwait">Другие игроки могут использовать Ром</p>
+            ) : p.kind === 'window' ? (
+              <p className="hint">Ожидайте решения других игроков…</p>
+            ) : (
+              <p className="hint">Ждём: {p.players.map(nm).join(', ')}</p>
+            )}
+          </div>
+        )
+      )}
+    </div>
+  );
   return (
     <>
       <Reveal g={g} nm={nm} />
       <TradeEffects g={g} nm={nm} />
       <CardPreview />
       {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
-      <div className="board">
+      <div className={'board' + (phone ? ' phone' : '')}>
         <div className="tablearea">
-          <div className="felt">
-            {g.players.map((pl) => {
-              const a = angle.get(pl.id)!;
-              return (
-                <Seat
-                  key={pl.id}
-                  pl={pl}
-                  me={pl.id === g.you}
-                  current={pl.id === g.currentPlayer && g.status === 'playing'}
-                  waiting={!!p && p.players.includes(pl.id) && g.status === 'playing'}
-                  offline={conn.get(pl.id) === false}
-                  role={role(pl.id)}
-                  style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}
-                />
-              );
-            })}
-            <Arrow g={g} angle={angle} />
-            <div className="center">
-              <TableInfo g={g} nm={nm} />
-              {c && <Combat g={g} nm={nm} angle={angle} />}
-              {g.status === 'finished' ? (
-                <GameOver g={g} v={v} nm={nm} send={send} />
-              ) : (
-                p && (
-                  <div className={'dialog' + (p.mine ? ' mine' : '')}>
-                    <div className="prompthead">
-                      <b>{describePrompt(g, nm)}</b>
-                      {left !== null && <span className={'timer' + (left <= 5 ? ' low' : '')}>⏱ {left} с</span>}
-                    </div>
-                    {p.mine ? (
-                      <PromptControls key={p.timerId + p.kind} g={g} nm={nm} send={send} />
-                    ) : p.kind === 'window' && (p.public as any).window === 'rum' && (p.public as any).player === g.you ? (
-                      <p className="rumwait">Другие игроки могут использовать Ром</p>
-                    ) : p.kind === 'window' ? (
-                      <p className="hint">Ожидайте решения других игроков…</p>
-                    ) : (
-                      <p className="hint">Ждём: {p.players.map(nm).join(', ')}</p>
-                    )}
-                  </div>
-                )
-              )}
+          {phone ? (
+            <>
+              <div className="opps">
+                {/* Соперники по порядку хода: следующий после вас — первый. */}
+                {g.players.map((_, k) => g.players[(myIdx + 1 + k) % n]).filter((pl) => pl.id !== g.you).map(seat)}
+              </div>
+              {center}
+            </>
+          ) : (
+            <div className="felt">
+              {g.players.map(seat)}
+              <Arrow g={g} angle={angle} />
+              {center}
             </div>
-          </div>
+          )}
           <Me g={g} nm={nm} />
         </div>
         <Log g={g} nm={nm} />
@@ -454,7 +470,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
           )}
         </div>
         <button className="ok big" data-hotkey="Space" onClick={() => setShown(null)}>
-          Понятно (Пробел)
+          Понятно <span className="hk">(Пробел)</span>
         </button>
       </div>
     </div>
@@ -494,7 +510,7 @@ function TradeEffects({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
           ))}
         </div>
         <button className="ok big" data-hotkey="Space" onClick={() => setClosed(key)}>
-          Понятно (Пробел)
+          Понятно <span className="hk">(Пробел)</span>
         </button>
       </div>
     </div>
@@ -509,6 +525,7 @@ function Seat({
   offline,
   role,
   style,
+  compact,
 }: {
   pl: PlayerView['players'][number];
   me: boolean;
@@ -516,9 +533,10 @@ function Seat({
   waiting: boolean;
   offline: boolean;
   role: string | null;
-  style: React.CSSProperties;
+  style?: React.CSSProperties;
+  compact?: boolean;
 }) {
-  const backs = Math.min(pl.handCount, 8);
+  const backs = Math.min(pl.handCount, compact ? 1 : 8);
   return (
     <div className={'seat' + (me ? ' me' : '') + (current ? ' current' : '') + (offline ? ' offline' : '')} style={style}>
       <Avatar id={pl.characterId} shield={!!role && role.startsWith('🛡')} />
@@ -606,6 +624,18 @@ function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
     return i < 0 ? Infinity : i;
   };
   const ordered = [...m.hand].sort((a, b) => pos(a.uid) - pos(b.uid));
+  // На телефоне перетаскивания нет: карту двигают кнопками «Левее/Правее» в крупном показе.
+  const latest = useRef(ordered);
+  latest.current = ordered;
+  const touch = useMedia('(hover: none)');
+  const move = (uid: string) => (dir: -1 | 1) => {
+    const ids = latest.current.map((x) => x.uid);
+    const i = ids.indexOf(uid);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    setOrder(ids);
+  };
   return (
     <div className="mine-area">
       <div className="mestatus">
@@ -630,7 +660,7 @@ function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
           {ordered.map((c) => (
             <div
               key={c.uid}
-              draggable
+              draggable={!touch}
               className={'dragslot' + (drag === c.uid ? ' dragging' : '')}
               onDragStart={(e) => {
                 setDrag(c.uid);
@@ -646,7 +676,7 @@ function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
                 }
               }}
             >
-              <GameCard id={c.id} />
+              <GameCard id={c.id} onMove={touch ? move(c.uid) : undefined} />
             </div>
           ))}
           {m.hand.length === 0 && <span className="hint">У вас нет карт багажа</span>}

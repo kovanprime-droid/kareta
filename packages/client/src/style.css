@@ -251,3 +251,87 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .rules-cards > div { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 5px 0; border-bottom: 1px dashed rgba(255,255,255,.08); }
 .rules-cards dt { font-weight: bold; }
 .rules-cards dd { margin: 0; font-size: 14px; }
+
+/* ================= Телефоны и планшеты ================= */
+button { touch-action: manipulation; }
+.gcard { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.touch-only { display: none; }
+
+/* Крупная карта по касанию */
+.preview-modal { z-index: 120; flex-direction: column; }
+.preview-box { display: flex; flex-direction: column; align-items: center; gap: 12px; animation: pop .12s ease-out; }
+.preview-box .gcard.lg { width: min(300px, 78vw); height: auto; aspect-ratio: 5 / 7; padding: 12px; border-width: 4px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.8); }
+.preview-box .gcard.hasart { padding: 0; border: none; }
+.preview-box .gcard:not(.hasart) .gc-name { font-size: 20px; }
+.preview-box .gcard:not(.hasart) .gc-icon { font-size: 30px; }
+.preview-box .gcard:not(.hasart) .gc-text { font-size: 15px; line-height: 1.35; overflow: auto; }
+.preview-move { display: flex; gap: 12px; }
+.preview-move button { font-size: 16px; padding: 10px 18px; }
+
+/* Устройства без мыши: подписи горячих клавиш не нужны */
+@media (hover: none) {
+  .hk, .hk-only { display: none; }
+  .touch-only { display: list-item; }
+  .gcard.clickable:hover { transform: none; }
+  .gcard.sel { transform: translateY(-6px); }
+}
+
+/* Стол на узком экране: соперники списком сверху, центр стола, ваша рука снизу */
+.board.phone { display: block; }
+.opps { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; margin: 4px 0 8px; }
+.board.phone .seat { position: static; transform: none; max-width: none; min-width: 0; padding: 4px 6px; text-align: left; display: flex; gap: 6px; align-items: center; }
+.board.phone .seat .avatar, .board.phone .seatprof .gcard.sm, .board.phone .seatprof .gcard.back { width: 32px; height: 45px; }
+.board.phone .seat .backs { justify-content: flex-start; margin: 2px 0; }
+.board.phone .seat .backs .gcard.back { width: 22px; height: 31px; }
+.board.phone .seatname { font-size: 13px; }
+.board.phone .center { width: 100%; padding: 0; gap: 8px; }
+.board.phone .dialog { padding: 10px; }
+.board.phone .sidelog { position: static; margin-top: 10px; }
+.board.phone .sidelog ul { max-height: 260px; }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .app { padding: 6px; }
+  header { flex-wrap: wrap; gap: 6px; align-items: center; }
+  h1 { font-size: 18px; }
+  .panel { padding: 10px; }
+  button.big { min-width: 0; font-size: 15px; padding: 10px 12px; }
+  .actions { gap: 6px; }
+  .actions button.big { flex: 1 1 40%; }
+  .gcard { width: 80px; height: 112px; }
+  .gcard.lg { width: 110px; height: 154px; }
+  .gc-text { font-size: 9px; }
+  .decks { gap: 10px; }
+  .deck .gcard.back, .deck .gcard.sm.cat-victory { width: 38px; height: 53px; }
+  .tableinfo .hint { font-size: 11px; }
+  /* Рука — одной лентой с прокруткой вбок */
+  .mine-area { padding: 6px 4px 8px; margin: 8px -6px 0; }
+  .myhand { justify-content: flex-start; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .myaff, .myprof { padding-right: 8px; flex: none; }
+  .handcards { flex-wrap: nowrap; gap: 6px; }
+  .handcards .hint { white-space: nowrap; }
+  /* Стычка */
+  .combat { padding: 6px; }
+  .csides { gap: 4px; }
+  .vs { margin-top: 20px; font-size: 12px; }
+  .cscore .att, .cscore .def { font-size: 28px; }
+  .fighter.main .favatar { width: 50px; height: 70px; }
+  .fighter.sup .favatar { width: 34px; height: 48px; }
+  .fname { max-width: 60px; }
+  .cplayed .gcard.sm { width: 50px; height: 70px; }
+  /* Окна поверх стола */
+  .overlay { padding: 8px; }
+  .reveal { padding: 14px 12px; max-height: calc(100vh - 16px); overflow-y: auto; }
+  .reveal-title { font-size: 18px; }
+  .reveal-body { gap: 14px; }
+  .reveal-body .gcard.lg, .reveal-body .gcard.hasart.lg { width: 120px; height: 168px; }
+  .reveal .handcards { flex-wrap: wrap; justify-content: center; }
+  .orgname { font-size: 22px; padding: 10px 14px; }
+  .rules { width: 100%; margin: 8px auto; padding: 14px 14px 20px; font-size: 14px; }
+  .rules-cards > div { grid-template-columns: 1fr; gap: 2px; }
+  table { font-size: 12px; }
+  .avatarbtn { width: 52px; height: 72px; }
+}
+/* Телефон боком: рука не прилипает к низу, чтобы не съедать экран */
+@media (pointer: coarse) and (max-height: 520px) {
+  .mine-area { position: static; }
+}
