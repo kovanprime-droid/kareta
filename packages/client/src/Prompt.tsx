@@ -27,6 +27,11 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
     case 'window':
       if (pub.window === 'rum') return `${nm(pub.player)} вскрывает «${profName(pub.profession)}». Можно сыграть Ром.`;
       if (pub.window === 'tradeIntervene') return `Обмен ${nm(pub.from)} ↔ ${nm(pub.to)}: окно вмешательства`;
+      if (pub.window === 'afterResult') {
+        const w = pub.forcedWinner ?? (pub.totals?.att > pub.totals?.def ? pub.attacker : pub.totals?.def > pub.totals?.att ? pub.defender : null);
+        const res = w === pub.attacker ? `Победа атаки (${nm(w)})` : w === pub.defender ? `Победа защиты (${nm(w)})` : 'Ничья';
+        return `Результат стычки: ${res}`;
+      }
       return WINDOW_TEXT[pub.window] ?? 'Окно реакции';
     case 'tradeResponse':
       return `${nm(pub.to)} отвечает на обмен от ${nm(pub.from)}`;

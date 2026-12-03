@@ -356,3 +356,4 @@ button { touch-action: manipulation; }
 .timerrow { display: grid; grid-template-columns: 1fr 80px 130px; align-items: center; gap: 10px; margin: 4px 0; }
 .timerrow input { width: 80px; }
 .timerrow input.bad { outline: 2px solid #c0392b; }
+.afternote { margin: 4px 0 6px; color: var(--gold); }

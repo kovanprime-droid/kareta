@@ -331,6 +331,9 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
               <b>{describePrompt(g, nm)}</b>
               {left !== null && <span className={'timer' + (left <= 5 ? ' low' : '')}>⏱ {left} с</span>}
             </div>
+            {p.kind === 'window' && (p.public as any).window === 'afterResult' && (
+              <p className="afternote">Могут быть сыграны: Кольцо с ядом, Знаток ядов или Врач</p>
+            )}
             {p.mine ? (
               <PromptControls key={p.timerId + p.kind} g={g} nm={nm} send={send} />
             ) : p.kind === 'window' && (p.public as any).window === 'rum' && (p.public as any).player === g.you ? (
