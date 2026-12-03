@@ -293,7 +293,7 @@ function applyEffect(s: GameState, f: Frame, e: EffectEntry, params: any): void 
       addPrivate(s, e.giver, { type: 'sawAffiliation', player: e.receiver, affiliation: player(s, e.receiver).affiliation });
       break;
     case 'privilege':
-      addPrivate(s, e.giver, { type: 'sawHand', player: e.receiver, cards: player(s, e.receiver).hand.map((c) => c.id) });
+      addPrivate(s, e.giver, { type: 'sawHand', player: e.receiver, cards: player(s, e.receiver).hand.map((c) => c.id), via: 'privilege' });
       break;
     case 'sextant': {
       const dir = params?.dir;
@@ -433,6 +433,8 @@ export const tradeHandler: FrameHandler = {
         return;
       }
       case 'effects': {
+        // Решение 8.14: при пустой колоде свойство Сумки не предлагается вовсе.
+        while (f.qi < f.queue.length && BAGS[f.queue[f.qi].id] !== undefined && s.deck.length === 0) f.qi++;
         if (f.qi >= f.queue.length) {
           pop(s, f);
           return;

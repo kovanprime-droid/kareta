@@ -42,7 +42,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'diplomatMiss': return `Дипломат не угадал: у ${p(e.player)} нет названного предмета`;
     case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
     case 'tradeEffect': return `${p(e.player)} использует свойство «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
-    case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по ходу' : 'против хода'}`;
+    case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по часовой стрелке' : 'против часовой стрелки'}`;
     case 'revolutionDone': return `Революция ${p(e.player)} завершена`;
     case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}`;
     case 'support': return `${p(e.player)}: ${e.side === 'none' ? 'не участвует' : 'за ' + sideName(e.side)}`;
@@ -54,6 +54,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tieDraw': return `${p(e.player)} берёт карту из колоды (ничья)`;
     case 'willGiven': return `${p(e.from)} отдаёт Завещание игроку ${p(e.to)}`;
     case 'winnerChoice': return `${p(e.player)} выбирает ${e.choice === 'info' ? 'информацию' : 'багаж'}`;
+    case 'winnerTookNothing': return `${p(e.player)} ничего не берёт у ${p(e.from)}`;
     case 'winnerTook': return `${p(e.player)} забирает предмет у ${p(e.from)}`;
     case 'winnerGaveBack': return `${p(e.player)} отдаёт свой предмет игроку ${p(e.to)}`;
     case 'priestPaid': return `${p(e.from)} отдаёт предмет Священнику ${p(e.to)}`;

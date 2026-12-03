@@ -279,14 +279,26 @@ button { touch-action: manipulation; }
   .gcard.sel { transform: translateY(-6px); }
 }
 
-/* Стол на узком экране: соперники списком сверху, центр стола, ваша рука снизу */
+/* Стол на узком экране: все игроки по кругу (как сидят), стрелки хода; ниже центр стола и ваша рука */
 .board.phone { display: block; }
-.opps { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; margin: 4px 0 8px; }
-.board.phone .seat { position: static; transform: none; max-width: none; min-width: 0; padding: 4px 6px; text-align: left; display: flex; gap: 6px; align-items: center; }
-.board.phone .seat .avatar, .board.phone .seatprof .gcard.sm, .board.phone .seatprof .gcard.back { width: 32px; height: 45px; }
-.board.phone .seat .backs { justify-content: flex-start; margin: 2px 0; }
-.board.phone .seat .backs .gcard.back { width: 22px; height: 31px; }
-.board.phone .seatname { font-size: 13px; }
+.ring {
+  position: relative; height: 250px; margin: 34px 46px 40px;
+  border-radius: 50%; border: 6px solid #5b3b24;
+  background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt2) 75%);
+}
+.turnarrow { position: absolute; z-index: 1; color: var(--gold); font-size: 22px; line-height: 1; pointer-events: none; text-shadow: 0 0 4px rgba(0,0,0,.8); }
+.board.phone .seat { min-width: 0; max-width: 92px; padding: 3px 4px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; }
+.board.phone .seat .seatbody { flex: 1 1 100%; min-width: 0; }
+.board.phone .seat .avatar { width: 28px; height: 39px; }
+.board.phone .seat .seatprof .gcard { width: 22px; height: 31px; padding: 0; }
+.board.phone .seat .seatprof .gcard .gc-top { display: none; }
+.board.phone .seat .backs { margin: 0; }
+.board.phone .seat .backs .gcard.back { width: 16px; height: 22px; }
+.board.phone .seat .backs .count { margin-left: 3px; font-size: 12px; }
+.board.phone .seatname { font-size: 12px; max-width: 84px; }
+.board.phone .seat .role, .board.phone .seat .off { font-size: 10px; }
+.board.phone .arrowicon { width: 28px; height: 28px; font-size: 15px; }
+.board.phone .arrow line { stroke-width: 3; }
 .board.phone .center { width: 100%; padding: 0; gap: 8px; }
 .board.phone .dialog { padding: 10px; }
 .board.phone .sidelog { position: static; margin-top: 10px; }
@@ -339,6 +351,10 @@ button { touch-action: manipulation; }
   .rules-cards > div { grid-template-columns: 1fr; gap: 2px; }
   table { font-size: 12px; }
   .avatarbtn { width: 52px; height: 72px; }
+  /* ОК и «Понятно» — справа, под большой палец */
+  .okrow { display: flex; justify-content: flex-end; }
+  .okbtn { margin-left: auto; display: block; min-width: 96px; }
+  .reveal > button.ok { display: block; margin-left: auto; margin-right: 0; min-width: 96px; }
 }
 /* Телефон боком: рука ниже, чтобы не съедать экран */
 @media (pointer: coarse) and (max-height: 520px) {
@@ -365,3 +381,6 @@ button { touch-action: manipulation; }
 .voicemic.speaking, .voicepeer.speaking { box-shadow: 0 0 0 2px #7fd27f; }
 .voicepeer { font-size: 13px; padding: 2px 8px; border-radius: 10px; border: 1px solid #8a6d3b; }
 .voiceerr { color: #e8a08f; max-width: 320px; }
+
+/* Тап по карте не должен превращаться в даблтап-зум и попадать в соседнюю кнопку */
+.gcard, button { touch-action: manipulation; }

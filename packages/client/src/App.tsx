@@ -402,7 +402,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
         offline={conn.get(pl.id) === false}
         role={role(pl.id)}
         compact={phone}
-        style={phone ? undefined : { left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}
+        style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}
       />
     );
   };
@@ -440,6 +440,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
     <>
       <Reveal g={g} nm={nm} />
       <TradeEffects g={g} nm={nm} />
+      <CombatNotice g={g} nm={nm} />
       <CardPreview />
       {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
       <Spectators v={v} />
@@ -447,9 +448,11 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
         <div className="tablearea">
           {phone ? (
             <>
-              <div className="opps">
-                {/* Соперники по порядку хода: следующий после вас — первый. */}
-                {g.players.map((_, k) => g.players[(myIdx + 1 + k) % n]).filter((pl) => pl.id !== g.you).map(seat)}
+              {/* Телефон: все за столом по кругу, как сидят; стрелки показывают направление хода. */}
+              <div className="ring">
+                <TurnArrows g={g} angle={angle} />
+                {g.players.map(seat)}
+                <Arrow g={g} angle={angle} />
               </div>
               {center}
             </>
@@ -464,6 +467,34 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
         </div>
         <Log g={g} nm={nm} />
       </div>
+    </>
+  );
+}
+
+/** Стрелки направления хода между соседями по столу; Компас разворачивает их. */
+function TurnArrows({ g, angle }: { g: PlayerView; angle: Map<string, number> }) {
+  const n = g.players.length;
+  const dir = g.direction === -1 ? -1 : 1;
+  return (
+    <>
+      {g.players.map((pl, i) => {
+        const nb = g.players[(i + 1) % n];
+        let a1 = angle.get(pl.id) ?? 0;
+        let a2 = angle.get(nb.id) ?? 0;
+        while (a2 <= a1) a2 += 2 * Math.PI;
+        const mid = (a1 + a2) / 2;
+        // По часовой (порядок мест) угол растёт; стрелка смотрит по касательной в сторону хода.
+        const rot = ((mid + (dir === 1 ? Math.PI / 2 : -Math.PI / 2)) * 180) / Math.PI;
+        return (
+          <div
+            key={pl.id}
+            className="turnarrow"
+            style={{ left: `${50 + 50 * Math.cos(mid)}%`, top: `${50 + 50 * Math.sin(mid)}%`, transform: `translate(-50%, -50%) rotate(${rot}deg)` }}
+          >
+            ➜
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -659,6 +690,48 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
             </div>
           )}
         </div>
+        <GotItButton key={e.n} seconds={e.via === 'privilege' ? 60 : 3} onClose={() => setShown(null)} />
+      </div>
+    </div>
+  );
+}
+
+const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven']);
+
+/** Итог стычки, который должны увидеть все: победитель ничего не взял / проигравший отдал Завещание. */
+function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
+  const log = g.log as any[];
+  const latest = (): number => Math.max(0, ...log.filter((e) => NOTICE_TYPES.has(e.type)).map((e) => e.n));
+  const seen = useRef<number>(latest());
+  const [shown, setShown] = useState<any>(null);
+  useEffect(() => {
+    const fresh = log.filter((e) => NOTICE_TYPES.has(e.type) && e.n > seen.current);
+    if (fresh.length) {
+      seen.current = latest();
+      setShown(fresh[fresh.length - 1]);
+    }
+  }, [log.length]);
+  if (!shown) return null;
+  const e = shown;
+  return (
+    <div className="overlay" onClick={() => setShown(null)}>
+      <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
+        <div className="reveal-title">
+          {e.type === 'willGiven' ? (
+            <>
+              <b>{nm(e.from)}</b> отдаёт Завещание игроку <b>{nm(e.to)}</b>
+            </>
+          ) : (
+            <>
+              <b>{nm(e.player)}</b> ничего не взял(а)
+            </>
+          )}
+        </div>
+        {e.type === 'willGiven' && (
+          <div className="reveal-body">
+            <GameCard id="will" size="lg" />
+          </div>
+        )}
         <GotItButton key={e.n} onClose={() => setShown(null)} />
       </div>
     </div>

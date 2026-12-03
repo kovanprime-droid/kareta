@@ -105,6 +105,27 @@ describe('Обмен (спецификация 4)', () => {
     expect(hand(u, P(0))).toEqual(['dagger', 'whip']);
   });
 
+  it('решение 8.14: колода пуста — свойство Сумки не предлагается', () => {
+    let s = scenario({ players: [{ hand: ['bag_a', 'dagger'] }, { hand: ['gloves', 'whip'] }, { hand: ['rum'] }, { hand: ['net'] }], deck: [], deckExact: true });
+    s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'bag_a') });
+    s = act(s, P(1), { type: 'respond', uids: [uid(s, P(1), 'gloves')] });
+    for (let i = 0; i < 5 && s.prompt?.kind !== 'turn'; i++) {
+      expect(s.prompt?.kind).not.toBe('tradeEffect');
+      s = okAll(s);
+    }
+    expect(hand(s, P(1))).toContain('bag_a');
+    expect(lastLog(s, 'tradeEffect')).toBeUndefined();
+  });
+
+  it('Грамота: подсмотренный багаж помечен как от Грамоты (окно на 60 с)', () => {
+    let s = scenario({ players: [{ hand: ['privilege', 'dagger'] }, { hand: ['gloves', 'whip'] }, { hand: ['rum'] }, { hand: ['net'] }] });
+    s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'privilege') });
+    s = act(s, P(1), { type: 'respond', uids: [uid(s, P(1), 'gloves')] });
+    for (let i = 0; i < 5 && s.prompt?.kind !== 'tradeEffect'; i++) s = okAll(s);
+    s = act(s, s.prompt!.players[0], { type: 'choose', value: { use: true } });
+    expect(priv(s, P(0), 'sawHand')).toMatchObject({ via: 'privilege' });
+  });
+
   it('решение 3.5: Дипломат — если предмет есть, отказаться нельзя', () => {
     let s = scenario({ players: [{ hand: ['dagger'], prof: 'diplomat' }, { hand: ['victory_a', 'gloves'] }, { hand: ['rum'] }, { hand: ['net'] }] });
     s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), diplomat: 'victory_a' });

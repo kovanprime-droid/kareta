@@ -1,5 +1,5 @@
 // Панель решения: что сейчас нужно сделать этому игроку.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
 import { ALL_LUGGAGE, cardName, profName, sideName } from './names';
 import { CardLabel, CardSelect, ConfirmButton, GameCard, PlayerButtons, PlayerSelect, ProfLabel } from './ui';
@@ -67,7 +67,7 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
     case 'handLimit':
       return `${nm(pub.player)} отдаёт лишнюю карту (предел ${pub.limit})`;
     case 'sextantGive':
-      return `Секстант: все передают по предмету ${pub.dir === 1 ? 'по ходу' : 'против хода'}`;
+      return `Секстант: все передают по предмету ${pub.dir === 1 ? 'по часовой стрелке' : 'против часовой стрелки'}`;
     case 'revolutionGive':
       return `Революция: все отдают по предмету игроку ${nm(pub.player)}`;
     case 'revolutionDistribute':
@@ -92,7 +92,7 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
         <div>
           <p>Вас атакуют. Можно сыграть Священника до выбора поддержки.</p>
           {priv.priest && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Священника</button>}{' '}
-          <button className="ok" data-hotkey="Space" onClick={() => ctx.act({ type: 'ok' })}>Ок <span className="hk">(Пробел)</span></button>
+          <OkButton onClick={() => ctx.act({ type: 'ok' })} />
         </div>
       );
     case 'support':
@@ -513,12 +513,25 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
         </div>
       )}
       {priv.options !== undefined && <PlayPanel g={g} nm={nm} act={act} options={options} />}
-      <div className="row">
-        <button className="ok" data-hotkey="Space" onClick={() => act({ type: 'ok' })}>
-          Ок <span className="hk">(Пробел)</span>
-        </button>
+      <div className="row okrow">
+        <OkButton onClick={() => act({ type: 'ok' })} />
       </div>
     </div>
+  );
+}
+
+/** Кнопка «Ок» в окнах реакции. Первые доли секунды после появления окна не нажимается:
+ *  на телефоне повторное касание по карте иначе попадает в «Ок», который съехал на её место. */
+function OkButton({ onClick }: { onClick: () => void }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setArmed(true), 700);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <button className="ok okbtn" data-hotkey="Space" disabled={!armed} onClick={onClick}>
+      Ок <span className="hk">(Пробел)</span>
+    </button>
   );
 }
 
@@ -641,8 +654,8 @@ function TradeEffect({ nm, act, priv }: Ctx & { priv: Any }) {
       {!priv.possible && <p className="hint">Сейчас это свойство не сработает.</p>}
       {priv.possible && priv.card === 'sextant' && (
         <>
-          <button onClick={() => act({ type: 'choose', value: { use: true, dir: 1 } })}>Использовать: по ходу</button>{' '}
-          <button onClick={() => act({ type: 'choose', value: { use: true, dir: -1 } })}>Использовать: против хода</button>{' '}
+          <button onClick={() => act({ type: 'choose', value: { use: true, dir: 1 } })}>По часовой стрелке</button>{' '}
+          <button onClick={() => act({ type: 'choose', value: { use: true, dir: -1 } })}>Против часовой стрелки</button>{' '}
         </>
       )}
       {priv.possible && priv.card !== 'sextant' && (
