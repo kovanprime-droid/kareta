@@ -129,11 +129,19 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
     case 'winnerTake':
       return (
         <div>
-          <p>Багаж проигравшего. Нажмите на карту, чтобы забрать её (бледные забрать нельзя):</p>
+          <p>
+            Багаж проигравшего. Нажмите на карту, чтобы забрать её.
+            {!!([...g.privateLog].reverse().find((e: Any) => e.type === 'sawHand') as Any)?.hiddenOne && ' Ещё одна карта спрятана Шкатулкой.'}
+          </p>
           <div className="cardpick">
             {(priv.cards as Any[]).map((c) => {
               const ok = (priv.takeable as string[]).includes(c.uid);
-              return <GameCard key={c.uid} id={c.id} dim={!ok} onClick={ok ? () => ctx.act({ type: 'choose', value: c.uid }) : undefined} />;
+              return (
+                <div key={c.uid} className={'takeslot' + (ok ? '' : ' disabled')} title={ok ? undefined : 'Активную Взятку забрать нельзя'}>
+                  <GameCard id={c.id} dim={!ok} onClick={ok ? () => ctx.act({ type: 'choose', value: c.uid }) : undefined} />
+                  {!ok && <div className="hint">нельзя забрать</div>}
+                </div>
+              );
             })}
           </div>
           <button onClick={() => ctx.act({ type: 'choose', value: null })}>Ничего не брать</button>

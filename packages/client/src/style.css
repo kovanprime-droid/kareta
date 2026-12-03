@@ -228,3 +228,7 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 
 .mute { margin-left: auto; background: transparent; border: none; font-size: 20px; padding: 2px 6px; }
 .mute:hover:not(:disabled) { background: rgba(255,255,255,.08); }
+
+.takeslot { text-align: center; }
+.takeslot.disabled { cursor: not-allowed; }
+.takeslot.disabled .gcard { filter: grayscale(1); }
