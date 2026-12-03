@@ -10,12 +10,14 @@ import { logText } from './log';
 import { play, useMuted } from './sound';
 import { RulesButton } from './Rules';
 import { DebugBadge, DebugPanel } from './Debug';
+import { useVoice } from './voice';
 
 type Send = (type: string, payload?: unknown) => void;
 
 export function App() {
   const t = useTable();
   const [muted, toggleMute] = useMuted();
+  const voice = useVoice(t.send, t.status, !!t.view?.spectator);
   return (
     <div className="app">
       <header>
@@ -27,6 +29,7 @@ export function App() {
         <button className="mute" onClick={toggleMute} title={muted ? 'Включить звук' : 'Выключить звук'}>
           {muted ? '🔇' : '🔊'}
         </button>
+        {t.view && <VoicePanel voice={voice} />}
       </header>
       {t.status === 'reconnecting' && (
         <div className="error">Связь с сервером прервалась. Возвращаемся за стол… Ваше место ждёт вас 5 минут.</div>
@@ -46,6 +49,61 @@ export function App() {
         <Game v={t.view} send={t.send} skew={t.skew.current} />
       )}
     </div>
+  );
+}
+
+function VoicePanel({ voice }: { voice: ReturnType<typeof useVoice> }) {
+  const v = voice.state;
+  const others = v.peers.filter((p) => p.id !== v.me);
+  if (!v.on) {
+    return (
+      <span className="voice">
+        <button onClick={voice.join} title="Голосовой чат прямо в игре">
+          🎙 Голос
+        </button>
+        {v.peers.length > 0 && <span className="hint">в голосе: {v.peers.map((p) => p.name).join(', ')}</span>}
+        {v.error && <span className="hint voiceerr">{v.error}</span>}
+      </span>
+    );
+  }
+  const meSpeaking = !!v.me && v.speaking.has(v.me);
+  return (
+    <span className="voice">
+      {v.listenOnly ? (
+        <span className="hint" title="Микрофон выключен: вы только слушаете">👂 слушаю</span>
+      ) : (
+        <button
+          className={'voicemic' + (v.muted ? ' off' : '') + (meSpeaking ? ' speaking' : '')}
+          onClick={() => voice.setMuted(!v.muted)}
+          title={v.muted ? 'Включить микрофон' : 'Выключить микрофон'}
+        >
+          {v.muted ? '🚫 микрофон выкл.' : '🎙 микрофон вкл.'}
+        </button>
+      )}
+      <button onClick={voice.leave} title="Выйти из голосового чата">
+        Выйти из голоса
+      </button>
+      {v.busy && <span className="hint">подключаемся…</span>}
+      {others.map((p) => (
+        <span
+          key={p.id}
+          className={'voicepeer' + (v.speaking.has(p.id) ? ' speaking' : '')}
+          title={
+            v.failed.has(p.id)
+              ? 'Связь с этим игроком не установилась: его сеть не пропускает звук напрямую'
+              : !p.talk
+                ? 'Зритель: только слушает'
+                : p.muted
+                  ? 'Микрофон выключен'
+                  : ''
+          }
+        >
+          {v.failed.has(p.id) ? '⚠ ' : !p.talk ? '👂 ' : p.muted ? '🚫 ' : v.speaking.has(p.id) ? '🔊 ' : ''}
+          {p.name}
+        </span>
+      ))}
+      {v.error && <span className="hint voiceerr">{v.error}</span>}
+    </span>
   );
 }
 

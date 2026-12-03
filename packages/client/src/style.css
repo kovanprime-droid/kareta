@@ -357,3 +357,11 @@ button { touch-action: manipulation; }
 .timerrow input { width: 80px; }
 .timerrow input.bad { outline: 2px solid #c0392b; }
 .afternote { margin: 4px 0 6px; color: var(--gold); }
+
+/* Голосовой чат */
+.voice { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.voice button { padding: 3px 10px; font-size: 13px; }
+.voicemic.off { background: #d9c7a0; color: #6b4a2a; }
+.voicemic.speaking, .voicepeer.speaking { box-shadow: 0 0 0 2px #7fd27f; }
+.voicepeer { font-size: 13px; padding: 2px 8px; border-radius: 10px; border: 1px solid #8a6d3b; }
+.voiceerr { color: #e8a08f; max-width: 320px; }

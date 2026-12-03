@@ -67,6 +67,14 @@ function russianError(e: any): string {
   return msg;
 }
 
+/** Сообщения голосового чата с сервера: передаются в voice.ts. */
+type VoiceListener = (type: 'voice:peers' | 'voice:signal', msg: any) => void;
+const voiceListeners = new Set<VoiceListener>();
+export function onVoiceMessage(fn: VoiceListener): () => void {
+  voiceListeners.add(fn);
+  return () => voiceListeners.delete(fn);
+}
+
 export type Status = 'idle' | 'joining' | 'joined' | 'reconnecting' | 'lost';
 
 export function useTable() {
@@ -89,6 +97,8 @@ export function useTable() {
       setView(v);
     });
     r.onMessage('error', (e: string) => setError(e));
+    r.onMessage('voice:peers', (m) => voiceListeners.forEach((fn) => fn('voice:peers', m)));
+    r.onMessage('voice:signal', (m) => voiceListeners.forEach((fn) => fn('voice:signal', m)));
     r.onDrop(() => setStatus('reconnecting'));
     r.onReconnect(() => {
       setStatus('joined');
