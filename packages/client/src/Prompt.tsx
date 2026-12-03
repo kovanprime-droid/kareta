@@ -192,7 +192,7 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
           <p>Карты в обмене: {(priv.cards as Any[]).map((c) => `${cardName(c.id)} (от ${nm(c.owner)})`).join(', ')}</p>
           <PickOwn
             {...ctx}
-            uids={g.me.hand.filter((c) => c.id !== 'lock' && c.id !== 'will').map((c) => c.uid)}
+            uids={g.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will').map((c) => c.uid)}
             text="Перекупщик: добавьте свой предмет в обмен"
             button="Добавить"
           />
@@ -231,7 +231,7 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
 }
 
 function idOfHand(g: PlayerView) {
-  const m = new Map(g.me.hand.map((c) => [c.uid, c.id]));
+  const m = new Map(g.me!.hand.map((c) => [c.uid, c.id]));
   return (uid: string) => m.get(uid) ?? '?';
 }
 
@@ -255,7 +255,7 @@ type Mode = null | 'trade' | 'attack' | 'declare' | 'profession' | 'hammer' | 'm
 function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
   const others = g.players.filter((p) => p.id !== g.you).map((p) => p.id);
   const main: string[] = priv.mainActions ?? [];
-  const prof = g.me.profession;
+  const prof = g.me!.profession;
   const [mode, setMode] = useState<Mode>(null);
   const back = (
     <button className="back" onClick={() => setMode(null)}>
@@ -340,7 +340,7 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
 }
 
 function OwnProfession({ g, nm, act, others, back }: Ctx & { others: string[]; back: React.ReactNode }) {
-  const id = g.me.profession.id;
+  const id = g.me!.profession.id;
   const [target, setTarget] = useState<string | null>(null);
   const [kind, setKind] = useState<'affiliation' | 'hand'>('affiliation');
   const needsTarget = ['bureaucrat', 'thief', 'strategist', 'spy'].includes(id);
@@ -372,12 +372,12 @@ function OwnProfession({ g, nm, act, others, back }: Ctx & { others: string[]; b
   );
 }
 
-function TradeForm({ g, nm, act, others, prof, back }: Ctx & { others: string[]; prof: PlayerView['me']['profession']; back: React.ReactNode }) {
+function TradeForm({ g, nm, act, others, prof, back }: Ctx & { others: string[]; prof: NonNullable<PlayerView['me']>['profession']; back: React.ReactNode }) {
   const [partner, setPartner] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
   const [named, setNamed] = useState('');
   const [marauder, setMarauder] = useState(false);
-  const uids = g.me.hand.filter((c) => c.id !== 'lock' && c.id !== 'will').map((c) => c.uid);
+  const uids = g.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will').map((c) => c.uid);
   const canDiplomat = prof.id === 'diplomat' && !prof.used;
   const canMarauder = prof.id === 'marauder' && !prof.used;
   const a: Any = { type: 'trade', partner, uid };
@@ -429,7 +429,7 @@ function TradeForm({ g, nm, act, others, prof, back }: Ctx & { others: string[];
 
 function HammerForm({ g, act, back }: Pick<Ctx, 'g' | 'act'> & { back: React.ReactNode }) {
   const [uid, setUid] = useState<string | null>(null);
-  const uids = g.me.hand.filter((c) => c.id !== 'hammer').map((c) => c.uid);
+  const uids = g.me!.hand.filter((c) => c.id !== 'hammer').map((c) => c.uid);
   return (
     <div>
       <p className="step">Молот</p>
@@ -498,7 +498,7 @@ function DeclareForm({ g, nm, act, others, back }: Ctx & { others: string[]; bac
 // ---------- Окна реакции ----------
 
 function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
-  const rum = g.me.hand.find((c) => c.id === 'rum');
+  const rum = g.me!.hand.find((c) => c.id === 'rum');
   const options: Any[] = priv.options ?? [];
   return (
     <div>
@@ -526,7 +526,7 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
 function PlayPanel({ g, nm, act, options }: Ctx & { options: Any[] }) {
   const [sel, setSel] = useState<number | null>(null);
   const opts = [...options.filter((o) => o.kind === 'profession'), ...options.filter((o) => o.kind !== 'profession')];
-  const vane = g.me.hand.find((c) => c.id === 'weather_vane');
+  const vane = g.me!.hand.find((c) => c.id === 'weather_vane');
   const vaneIdle = vane && !opts.some((o) => o.uid === vane.uid);
   if (!opts.length && !vaneIdle) return null;
   const o = sel !== null ? opts[sel] : null;

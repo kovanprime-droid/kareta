@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TIMERS, characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
-import { savedName, tableLink, useTable, TableView } from './net';
+import { savedName, savedSpectator, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
 import { Avatar, CardBack, CardPreview, GameCard, GotItButton, PHONE_QUERY, affCard, useMedia } from './ui';
 import { artUrl } from './art';
@@ -21,6 +21,7 @@ export function App() {
       <header>
         <h1>{GAME_NAME}</h1>
         {t.code && <span className="hint">стол {t.code}</span>}
+        {t.view?.spectator && <span className="hint spectatorbadge">👁 вы зритель</span>}
         <DebugBadge v={t.view} />
         {t.view && t.view.phase !== 'lobby' && <RulesButton className="inhead" />}
         <button className="mute" onClick={toggleMute} title={muted ? 'Включить звук' : 'Выключить звук'}>
@@ -36,7 +37,7 @@ export function App() {
         </div>
       )}
       {t.status === 'lost' ? (
-        <Lost onRetry={() => t.join(savedName(t.code))} />
+        <Lost onRetry={() => t.join(savedName(t.code), savedSpectator(t.code))} />
       ) : !t.view ? (
         <Join code={t.code} busy={t.status === 'joining'} onJoin={t.join} onCreate={t.create} />
       ) : t.view.phase === 'lobby' ? (
@@ -66,7 +67,7 @@ function Join({
 }: {
   code: string | null;
   busy: boolean;
-  onJoin: (n: string) => void;
+  onJoin: (n: string, spectator?: boolean) => void;
   onCreate: (n: string) => void;
 }) {
   const [name, setName] = useState(savedName(code));
@@ -84,9 +85,18 @@ function Join({
       <p>Ваш ник:</p>
       <input autoFocus value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />{' '}
       <button disabled={!ok}>{busy ? 'Подождите…' : code ? 'Войти' : 'Создать стол'}</button>
+      {code && (
+        <>
+          {' '}
+          <button type="button" disabled={!ok} onClick={() => onJoin(name.trim(), true)}>
+            👁 Смотреть
+          </button>
+        </>
+      )}
       {code ? (
         <p className="hint">
-          Если вы уже играли за этим столом и вылетели, введите тот же ник — вернётесь на своё место.{' '}
+          Если вы уже играли за этим столом и вылетели, введите тот же ник — вернётесь на своё место. «Смотреть» — войти
+          зрителем: видно только то, что открыто всем, участвовать нельзя.{' '}
           <a href={location.pathname}>Создать свой стол</a>
         </p>
       ) : (
@@ -123,7 +133,16 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
     <div className="panel">
       <h2>Лобби</h2>
       <InviteLink code={code} />
-      <AvatarPicker v={v} send={send} />
+      {v.spectator ? (
+        <p>
+          Вы зритель.{' '}
+          <button disabled={n >= 8} onClick={() => send('sit')}>
+            Сесть за стол
+          </button>
+        </p>
+      ) : (
+        <AvatarPicker v={v} send={send} />
+      )}
       <p>
         <RulesButton />
       </p>
@@ -137,6 +156,7 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
           </li>
         ))}
       </ul>
+      <Spectators v={v} />
       {isHost ? (
         <>
           <label>
@@ -156,6 +176,16 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Список зрителей стола (решение 9.1). */
+function Spectators({ v }: { v: TableView }) {
+  if (!v.spectators.length) return null;
+  return (
+    <p className="hint spectators">
+      👁 Зрители: {v.spectators.map((x) => x.name + (x.id === v.you ? ' (вы)' : '')).join(', ')}
+    </p>
   );
 }
 
@@ -354,6 +384,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
       <TradeEffects g={g} nm={nm} />
       <CardPreview />
       {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
+      <Spectators v={v} />
       <div className={'board' + (phone ? ' phone' : '')}>
         <div className="tablearea">
           {phone ? (
@@ -371,7 +402,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
               {center}
             </div>
           )}
-          <Me g={g} nm={nm} />
+          {g.me ? <Me g={g} me={g.me} nm={nm} /> : <p className="hint">Вы смотрите партию как зритель: видно только то, что открыто всем.</p>}
         </div>
         <Log g={g} nm={nm} />
       </div>
@@ -718,8 +749,7 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   );
 }
 
-function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
-  const m = g.me;
+function Me({ me: m, nm }: { g: PlayerView; me: NonNullable<PlayerView['me']>; nm: (id: string) => string }) {
   // Порядок карт в руке — только у вас в браузере: перетаскивайте карты мышью.
   const [order, setOrder] = useState<string[]>([]);
   const [drag, setDrag] = useState<string | null>(null);
