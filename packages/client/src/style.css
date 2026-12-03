@@ -226,9 +226,28 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .teffects { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin: 10px 0; }
 .teffect { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
+.rulesbtn.inhead { margin-left: auto; }
+.rulesbtn.inhead + .mute { margin-left: 0; }
 .mute { margin-left: auto; background: transparent; border: none; font-size: 20px; padding: 2px 6px; }
 .mute:hover:not(:disabled) { background: rgba(255,255,255,.08); }
 
 .takeslot { text-align: center; }
 .takeslot.disabled { cursor: not-allowed; }
 .takeslot.disabled .gcard { filter: grayscale(1); }
+
+/* Правила */
+.rules-overlay { align-items: flex-start; overflow-y: auto; }
+.rules { position: relative; max-width: 760px; width: calc(100% - 32px); margin: 32px auto; background: #2b2119; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 20px 28px 28px; line-height: 1.5; font-size: 15px; text-align: left; }
+.rules h2 { margin-top: 0; font-family: Georgia, serif; color: var(--gold); }
+.rules h3 { font-family: Georgia, serif; color: var(--gold); margin: 22px 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.rules h4 { margin: 14px 0 6px; color: #e8d5ae; }
+.rules ul, .rules ol { padding-left: 22px; margin: 6px 0; }
+.rules li { margin: 4px 0; }
+.rules a { color: var(--gold); }
+.rules-nav { font-size: 13px; }
+.rules-close { position: absolute; top: 12px; right: 12px; background: transparent; border: none; color: var(--ink); font-size: 18px; }
+.rules-close:hover:not(:disabled) { background: rgba(255,255,255,.08); }
+.rules-cards { margin: 0; }
+.rules-cards > div { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 5px 0; border-bottom: 1px dashed rgba(255,255,255,.08); }
+.rules-cards dt { font-weight: bold; }
+.rules-cards dd { margin: 0; font-size: 14px; }

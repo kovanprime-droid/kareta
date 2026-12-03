@@ -8,6 +8,7 @@ import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
 import { play, useMuted } from './sound';
+import { RulesButton } from './Rules';
 
 type Send = (type: string, payload?: unknown) => void;
 
@@ -19,6 +20,7 @@ export function App() {
       <header>
         <h1>{GAME_NAME}</h1>
         {t.code && <span className="hint">стол {t.code}</span>}
+        {t.view && t.view.phase !== 'lobby' && <RulesButton className="inhead" />}
         <button className="mute" onClick={toggleMute} title={muted ? 'Включить звук' : 'Выключить звук'}>
           {muted ? '🔇' : '🔊'}
         </button>
@@ -120,6 +122,9 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
       <h2>Лобби</h2>
       <InviteLink code={code} />
       <AvatarPicker v={v} send={send} />
+      <p>
+        <RulesButton />
+      </p>
       <p>За столом {n} из 8 (нужно минимум 3):</p>
       <ul>
         {v.seats.map((s) => (
@@ -182,6 +187,7 @@ function useHotkeys() {
     const h = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+      if (document.querySelector('.rules-overlay')) return; // пока открыты правила, клавиши игры не работают
       const all = [...document.querySelectorAll<HTMLButtonElement>(`button[data-hotkey="${e.code}"]`)].filter(
         (b) => !b.disabled && b.offsetParent !== null,
       );
