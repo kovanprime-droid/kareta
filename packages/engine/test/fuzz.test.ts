@@ -10,7 +10,7 @@ describe('случайные партии', () => {
     for (let g = 0; g < GAMES; g++) {
       const n = 3 + (g % 6);
       const r = makeRng(1000 + g);
-      let s = createGame({ players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` })), seed: 77 + g });
+      let s = createGame({ players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` })), seed: 77 + g, esChe: g % 2 === 0 });
       checkInvariants(s);
       let steps = 0;
       try {

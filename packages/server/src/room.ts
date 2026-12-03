@@ -86,6 +86,10 @@ export class KaretaRoom extends Room {
       const debug = msg?.debug && typeof msg.debug === 'object' ? msg.debug : undefined;
       this.reply(client, this.table.start(this.seat(client), msg?.timersOn !== false, debug));
     });
+    this.onMessage('esChe', (client, msg: { on?: unknown }) => {
+      if (this.spectatorBlocked(client)) return;
+      this.reply(client, this.table.setEsChe(this.seat(client), msg?.on));
+    });
     this.onMessage('timers', (client, msg: { values?: unknown }) => {
       if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.setTimers(this.seat(client), msg?.values));

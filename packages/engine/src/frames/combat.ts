@@ -51,8 +51,8 @@ export function attackBlockedReason(s: GameState, pid: PlayerId): string | null 
   return null;
 }
 
-export function startCombat(s: GameState, att: PlayerId, def: PlayerId): void {
-  addLog(s, { type: 'attack', attacker: att, defender: def });
+export function startCombat(s: GameState, att: PlayerId, def: PlayerId, quiet = false): void {
+  addLog(s, quiet ? { type: 'attack', attacker: att, defender: def, quiet: true } : { type: 'attack', attacker: att, defender: def });
   push(s, {
     t: 'combat',
     att,
@@ -74,6 +74,8 @@ export function startCombat(s: GameState, att: PlayerId, def: PlayerId): void {
     result: null as any,
     hidden: null as string | null,
     endNow: false,
+    quiet,
+    quietFull: false,
   });
 }
 
@@ -468,6 +470,25 @@ export const combatHandler: FrameHandler = {
         setPrompt(s, f, 'defenderPriest', [d], 'reaction', { attacker: f.att, defender: d }, { [d]: { priest } });
         return;
       }
+      case 'quiet': {
+        // Решение 8.15: «Есть чё?» — остальные решают, пусть ли сами разбираются.
+        const waiting = f.queue.filter((p: PlayerId) => !f.oks.includes(p));
+        if (f.duel || !f.queue.length) {
+          setStep(f, 'support');
+          return;
+        }
+        if (waiting.length && !f.quietFull) {
+          setPrompt(s, f, 'quietPoll', waiting, 'reaction', { attacker: f.att, defender: f.def }, Object.fromEntries(waiting.map((p: PlayerId) => [p, {}])));
+          return;
+        }
+        // Подкупленный среди поддержки — бой всегда обычный.
+        const bribed = !!s.bribe && f.queue.includes(s.bribe.bribed) && isMain(f, s.bribe.briber);
+        const full = f.quietFull || bribed;
+        addLog(s, { type: 'quietResult', full });
+        if (!full) f.queue = [];
+        setStep(f, 'support');
+        return;
+      }
       case 'support': {
         if (f.duel) f.queue = [];
         const next = f.queue[0];
@@ -572,12 +593,19 @@ export const combatHandler: FrameHandler = {
   input(s, f, pid, a: Action) {
     switch (f.step) {
       case 'defPriest': {
-        f.step = 'support';
+        f.step = f.quiet ? 'quiet' : 'support';
         delete f.tid;
         if (a.type === 'ok') return;
         check(a.type === 'playProfession', 'Нажмите «Ок» или сыграйте Священника');
         check(player(s, pid).profession.id === 'priest' && professionAvailable(s, pid, 'priest'), 'У вас нет доступного Священника');
         startProfession(s, pid, {}, 'combat'); // если Ром отменит — идёт обычная поддержка
+        return;
+      }
+      case 'quiet': {
+        check(a.type === 'choose' && (a.value === 'ok' || a.value === 'full'), 'Нажмите «Ок» или «Полный бой»');
+        check(f.queue.includes(pid) && !f.oks.includes(pid), 'Вы уже ответили');
+        f.oks.push(pid);
+        if (a.value === 'full') f.quietFull = true;
         return;
       }
       case 'support': {
@@ -712,6 +740,8 @@ export const combatHandler: FrameHandler = {
     switch (f.step) {
       case 'defPriest':
         return [{ pid: P[0], action: { type: 'ok' } }];
+      case 'quiet':
+        return P.map((pid) => ({ pid, action: { type: 'choose', value: 'ok' } as Action }));
       case 'support': {
         const ch = supportChoices(s, f, P[0]);
         // Решение 6.4: не участвует; подкупленный — за подкупившего.

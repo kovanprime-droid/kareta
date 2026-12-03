@@ -133,6 +133,7 @@ export const turnHandler: FrameHandler = {
         canMagister: canMagister(s, f),
         canPlayProfession: canOwnProfession(s, f),
         attackBlocked: attackBlockedReason(s, pid),
+        esChe: !!s.config.esChe,
       },
     });
   },
@@ -194,10 +195,11 @@ export const turnHandler: FrameHandler = {
       case 'attack': {
         need('attack');
         check(a.target !== pid && s.players.some((p) => p.id === a.target), 'Неверная цель атаки');
+        check(!a.quiet || s.config.esChe, '«Есть чё?» выключено в этой партии');
         f.done.push('attack');
         f.actionsLeft--;
         finishAction(f);
-        startCombat(s, pid, a.target);
+        startCombat(s, pid, a.target, !!a.quiet);
         return;
       }
       case 'declare':

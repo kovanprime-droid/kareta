@@ -44,7 +44,8 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tradeEffect': return `${p(e.player)} использует свойство «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''} (на ${p(e.target)})`;
     case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по часовой стрелке' : 'против часовой стрелки'}`;
     case 'revolutionDone': return `Революция ${p(e.player)} завершена`;
-    case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}`;
+    case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}${e.quiet ? ' (Есть чё?)' : ''}`;
+    case 'quietResult': return e.full ? 'Есть чё? — полный бой' : 'Есть чё? — пусть сами разбираются: все воздержались';
     case 'support': return `${p(e.player)}: ${e.side === 'none' ? 'не участвует' : 'за ' + sideName(e.side)}`;
     case 'supportRemoved': return `${p(e.player)} снят со стычки`;
     case 'supportFlipped': return `${p(e.player)} переходит на сторону атакующего`;
