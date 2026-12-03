@@ -18,6 +18,33 @@ export function tableCode(): string {
   return s;
 }
 
+interface VoiceMember {
+  id: string;
+  sid: string;
+  name: string;
+  muted: boolean;
+  /** false — только слушает (зритель). */
+  talk: boolean;
+}
+
+/** Предел размера одного служебного сообщения голоса. */
+const VOICE_SIGNAL_MAX = 20000;
+
+/**
+ * Серверы для установки прямой связи между браузерами. Можно заменить переменной окружения VOICE_ICE
+ * (JSON-массив, например с платным TURN-сервером), без изменения кода.
+ */
+export const ICE_SERVERS: unknown[] = (() => {
+  try {
+    const v = process.env.VOICE_ICE ? JSON.parse(process.env.VOICE_ICE) : null;
+    if (Array.isArray(v)) return v;
+  } catch {}
+  return [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ];
+})();
+
 export class KaretaRoom extends Room {
   maxClients = 40;
   table!: Table;
@@ -30,6 +57,8 @@ export class KaretaRoom extends Room {
   /** sessionId клиента → id зрителя. */
   specOf = new Map<string, string>();
   private emptyTimer: NodeJS.Timeout | null = null;
+  /** Голосовой чат: id участника (место или зритель) → кто в голосе. Состав команд сюда не попадает. */
+  voice = new Map<string, VoiceMember>();
 
   onCreate() {
     this.roomId = tableCode();
@@ -73,6 +102,23 @@ export class KaretaRoom extends Room {
       if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.act(this.seat(client), action));
     });
+    this.onMessage('voice:join', (client) => this.voiceJoin(client));
+    this.onMessage('voice:leave', (client) => this.voiceRemove(client.sessionId));
+    this.onMessage('voice:mute', (client, msg: { muted?: unknown }) => {
+      const m = this.voiceMember(client);
+      if (!m) return;
+      m.muted = msg?.muted !== false;
+      this.voiceBroadcast();
+    });
+    this.onMessage('voice:signal', (client, msg: { to?: unknown; data?: unknown }) => {
+      // Сервер только передаёт служебные сообщения WebRTC между участниками голоса, звук идёт напрямую.
+      const from = this.voiceMember(client);
+      if (!from || typeof msg?.to !== 'string' || msg.to === from.id) return;
+      const to = this.voice.get(msg.to);
+      if (!to || !this.voiceValid(to)) return;
+      if (JSON.stringify(msg.data ?? null).length > VOICE_SIGNAL_MAX) return;
+      this.clients.find((c) => c.sessionId === to.sid)?.send('voice:signal', { from: from.id, data: msg.data });
+    });
     this.checkEmpty();
   }
 
@@ -91,6 +137,7 @@ export class KaretaRoom extends Room {
 
   /** Связь оборвалась без выхода: держим место, SDK сам переподключится. */
   onDrop(client: Client) {
+    this.voiceRemove(client.sessionId);
     const spec = this.specOf.get(client.sessionId);
     if (spec) {
       this.table.unwatch(spec, false);
@@ -130,6 +177,7 @@ export class KaretaRoom extends Room {
   }
 
   onLeave(client: Client) {
+    this.voiceRemove(client.sessionId);
     const spec = this.specOf.get(client.sessionId);
     if (spec) {
       this.specOf.delete(client.sessionId);
@@ -210,7 +258,62 @@ export class KaretaRoom extends Room {
     this.pushViews();
   }
 
+  /** Id участника для голоса: место за столом или зритель. */
+  private participant(client: Client): { id: string; spectator: boolean } | null {
+    const seat = this.seatOf.get(client.sessionId);
+    if (seat && this.clientOfSeat.get(seat) === client.sessionId) return { id: seat, spectator: false };
+    const spec = this.specOf.get(client.sessionId);
+    if (spec) return { id: spec, spectator: true };
+    return null;
+  }
+
+  private voiceJoin(client: Client) {
+    const p = this.participant(client);
+    if (!p) return;
+    this.voiceRemove(client.sessionId, false);
+    const name = this.who.get(client.sessionId)?.name ?? '';
+    // Зрители только слушают (решение по голосовому чату).
+    this.voice.set(p.id, { id: p.id, sid: client.sessionId, name, muted: false, talk: !p.spectator });
+    this.voiceBroadcast();
+  }
+
+  private voiceMember(client: Client): VoiceMember | null {
+    const p = this.participant(client);
+    const m = p ? this.voice.get(p.id) : undefined;
+    return m && m.sid === client.sessionId ? m : null;
+  }
+
+  /** Участник всё ещё тот же: место/зрителя держит та же вкладка. */
+  private voiceValid(m: VoiceMember): boolean {
+    const c = this.clients.find((x) => x.sessionId === m.sid);
+    if (!c) return false;
+    const p = this.participant(c);
+    return !!p && p.id === m.id && m.talk === !p.spectator;
+  }
+
+  private voiceRemove(sid: string, broadcast = true) {
+    let changed = false;
+    for (const [id, m] of this.voice) if (m.sid === sid) {
+      this.voice.delete(id);
+      changed = true;
+    }
+    if (changed && broadcast) this.voiceBroadcast();
+  }
+
+  /** Всем за столом: кто сейчас в голосе. Только ники и микрофоны, без скрытой информации. */
+  voiceBroadcast() {
+    for (const [id, m] of this.voice) if (!this.voiceValid(m)) this.voice.delete(id);
+    const peers = [...this.voice.values()].map(({ id, name, muted, talk }) => ({ id, name, muted, talk }));
+    for (const c of this.clients) {
+      const p = this.participant(c);
+      const m = p ? this.voice.get(p.id) : undefined;
+      c.send('voice:peers', { you: m && m.sid === c.sessionId ? m.id : null, peers, iceServers: ICE_SERVERS });
+    }
+  }
+
   pushViews() {
+    // Место сменилось (зритель сел, вкладку заменили) — голос этой вкладки сбрасывается.
+    if ([...this.voice.values()].some((m) => !this.voiceValid(m))) this.voiceBroadcast();
     for (const c of this.clients) {
       const seat = this.seatOf.get(c.sessionId);
       if (seat && this.clientOfSeat.get(seat) === c.sessionId) c.send('view', this.table.viewFor(seat));
