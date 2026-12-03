@@ -422,7 +422,7 @@ function AvatarPicker({ v, send }: { v: TableView; send: Send }) {
   );
 }
 
-const REVEAL_TYPES = new Set(['sawInfo', 'sawAffiliation', 'sawHand']);
+const REVEAL_TYPES = new Set(['sawInfo', 'sawAffiliation', 'sawHand', 'stole', 'stolen']);
 
 /** То, что вы только что узнали о другом игроке, — крупно поверх стола. */
 function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
@@ -441,6 +441,28 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   }, [g.privateLog.length]);
   if (!shown) return null;
   const e = shown;
+  if (e.type === 'stole' || e.type === 'stolen')
+    return (
+      <div className="overlay" onClick={() => setShown(null)}>
+        <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
+          <div className="reveal-title">
+            {e.type === 'stole' ? (
+              <>Вы украли у {nm(e.from)}</>
+            ) : (
+              <>
+                <b>{nm(e.by)}</b> украл(а) у вас предмет
+              </>
+            )}
+          </div>
+          <div className="reveal-body">
+            <GameCard id={e.card} size="lg" />
+          </div>
+          <button className="ok big" data-hotkey="Space" onClick={() => setShown(null)}>
+            Понятно (Пробел)
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="overlay" onClick={() => setShown(null)}>
       <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
@@ -702,9 +724,11 @@ function Combat({ g, nm, angle }: { g: PlayerView; nm: (id: string) => string; a
   };
   const side = (sd: 'att' | 'def') => (
     <div className={'cside ' + sd}>
+      {/* Поддержка атакующего — слева от него, защищающегося — справа; главные бойцы ближе к центру. */}
       <div className="fighters">
-        {fighter(sd === 'att' ? c.attacker : c.defender, sd, true)}
+        {sd === 'def' && fighter(c.defender, sd, true)}
         {c.supporters.filter((s: any) => s.side === sd).map((s: any) => fighter(s.p, sd, false))}
+        {sd === 'att' && fighter(c.attacker, sd, true)}
       </div>
       <div className="cplayed">
         {c.played
