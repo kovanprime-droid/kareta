@@ -221,6 +221,10 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
             <input type="checkbox" checked={timersOn} onChange={(e) => setTimersOn(e.target.checked)} /> Таймеры включены
           </label>
           <p className="hint">Для игры одному в нескольких вкладках таймеры удобнее выключить.</p>
+          <label>
+            <input type="checkbox" checked={!!v.esChe} onChange={(e) => send('esChe', { on: e.target.checked })} /> Есть чё?
+          </label>
+          <p className="hint">Добавляет действие «Есть чё? (Атака)»: остальные решают, вмешиваться ли в стычку.</p>
           <TimerSettings v={v} send={send} editable={timersOn} />
           <button disabled={n < 3} onClick={() => send('start', { timersOn })}>
             Начать партию
@@ -230,6 +234,7 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
       ) : (
         <>
           <TimerSettings v={v} send={send} />
+          <p className="hint">«Есть чё?»: {v.esChe ? 'включено' : 'выключено'}</p>
           <p>Ждём, когда хозяин стола начнёт партию.</p>
         </>
       )}

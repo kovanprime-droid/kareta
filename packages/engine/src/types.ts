@@ -66,6 +66,8 @@ export interface GameResult {
 
 export interface GameConfig {
   timers: Record<TimerKind, number>;
+  /** Действие «Есть чё? (Атака)» включено в лобби. */
+  esChe?: boolean;
 }
 
 export interface GameState {
@@ -131,7 +133,7 @@ export type Action =
       /** Мародёр: потребовать 2 карты. */
       marauder?: boolean;
     }
-  | { type: 'attack'; target: PlayerId }
+  | { type: 'attack'; target: PlayerId; quiet?: boolean }
   | { type: 'declare'; allies: PlayerId[]; items: { holder: PlayerId }[] }
   | { type: 'playProfession'; params?: Record<string, any> }
   | { type: 'playItem'; uid: string; params?: Record<string, any> }

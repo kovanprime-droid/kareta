@@ -31,6 +31,8 @@ export interface TableView {
   timersOn: boolean;
   /** Длительность таймеров в секундах (настраивает хозяин стола в лобби). */
   timers: Record<TimerKind, number>;
+  /** Включено ли действие «Есть чё? (Атака)». */
+  esChe: boolean;
   /** Партия с отладочной раздачей (видно всем за столом). */
   debug: boolean;
   game: PlayerView | null;
@@ -79,6 +81,7 @@ export class Table {
   state: GameState | null = null;
   timersOn = true;
   timers: Record<TimerKind, number> = { ...DEFAULT_TIMERS };
+  esChe = false;
   debug = false;
   deadline: number | null = null;
   private timer: unknown = null;
@@ -204,11 +207,12 @@ export class Table {
     try {
       next = debug
         ? // Отладка: места в порядке лобби, раздача по заказу хозяина.
-          createGame({ players, seed, timers: this.timers, shuffleSeats: false, firstPlayer: debug.firstPlayer || undefined, rig: debug.rig ?? {} })
+          createGame({ players, seed, timers: this.timers, esChe: this.esChe, shuffleSeats: false, firstPlayer: debug.firstPlayer || undefined, rig: debug.rig ?? {} })
         : createGame({
             players,
             seed,
             timers: this.timers,
+            esChe: this.esChe,
             // Следующая партия: места сохраняются, первым ходит объявивший победу.
             shuffleSeats: prev === null,
             firstPlayer: prev?.result?.by,
@@ -242,6 +246,14 @@ export class Table {
       next[k] = v;
     }
     this.timers = next;
+    return null;
+  }
+
+  /** Хозяин стола включает/выключает «Есть чё?» до начала партии. */
+  setEsChe(by: string, on: unknown): string | null {
+    if (by !== this.host) return '«Есть чё?» включает только хозяин стола';
+    if (this.state && this.state.status === 'playing') return 'Настройки меняются только до начала партии';
+    this.esChe = on === true;
     return null;
   }
 
@@ -367,6 +379,7 @@ export class Table {
       seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected, characterId: s.characterId })),
       timersOn: this.timersOn,
       timers: { ...this.timers },
+      esChe: this.esChe,
       debug: !!this.state && this.debug,
       game: !this.state ? null : inGame ? getPlayerView(this.state, seatId) : spectator ? getSpectatorView(this.state) : null,
       deadline: this.deadline,

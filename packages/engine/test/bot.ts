@@ -39,7 +39,7 @@ export function randomAction(s: GameState, pid: PlayerId, r: () => number): Acti
         if (me.profession.id === 'marauder' && r() < 0.5) t.marauder = true;
         return t;
       }
-      if (a === 'attack') return { type: 'attack', target: pickOf(r, others) };
+      if (a === 'attack') return { type: 'attack', target: pickOf(r, others), quiet: !!priv.esChe && r() < 0.5 };
       if (a === 'hammer') return { type: 'hammer', uid: anyCard() };
       if (a === 'declare') {
         const allies = others.filter(() => r() < 0.5);
@@ -71,6 +71,8 @@ export function randomAction(s: GameState, pid: PlayerId, r: () => number): Acti
       while (uids.length < priv.count) uids.push(legal.splice(Math.floor(r() * legal.length), 1)[0]);
       return { type: 'respond', uids };
     }
+    case 'quietPoll':
+      return { type: 'choose', value: r() < 0.7 ? 'ok' : 'full' };
     case 'defenderPriest':
       return priv.priest && r() < 0.3 ? { type: 'playProfession' } : { type: 'ok' };
     case 'support': {

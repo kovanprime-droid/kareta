@@ -404,3 +404,66 @@ describe('Стычка (спецификация 5)', () => {
     expect(t.prompt?.kind).toBe('support');
   });
 });
+
+describe('«Есть чё? (Атака)» (решение 8.15)', () => {
+  const mk = () => {
+    const s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s.config.esChe = true;
+    return s;
+  };
+  const start = (s: any) => {
+    s = act(s, P(0), { type: 'attack', target: P(1), quiet: true });
+    if (s.prompt?.kind === 'defenderPriest') s = act(s, P(1), { type: 'ok' });
+    return s;
+  };
+
+  it('выключено в лобби — действие запрещено', () => {
+    const s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    reject(s, P(0), { type: 'attack', target: P(1), quiet: true });
+  });
+
+  it('все нажали Ок — все воздерживаются, сразу бой', () => {
+    let s = start(mk());
+    expect(s.prompt?.kind).toBe('quietPoll');
+    expect([...s.prompt!.players].sort()).toEqual([P(2), P(3)]);
+    s = act(s, P(2), { type: 'choose', value: 'ok' });
+    s = act(s, P(3), { type: 'choose', value: 'ok' });
+    expect(lastLog(s, 'quietResult')).toMatchObject({ full: false });
+    expect(s.prompt?.kind).not.toBe('support');
+    expect(lastLog(s, 'support')).toBeUndefined();
+  });
+
+  it('хоть один выбрал Полный бой — обычная поддержка', () => {
+    let s = start(mk());
+    s = act(s, P(3), { type: 'choose', value: 'full' });
+    expect(lastLog(s, 'quietResult')).toMatchObject({ full: true });
+    expect(s.prompt?.kind).toBe('support');
+  });
+
+  it('таймаут — как Ок', () => {
+    let s = start(mk());
+    s = applyTimeout(s);
+    expect(lastLog(s, 'quietResult')).toMatchObject({ full: false });
+  });
+
+  it('подкупленный среди поддержки — вопрос не задаётся, сразу обычная поддержка', () => {
+    let s = mk();
+    s.bribe = { briber: P(0), bribed: P(2) } as any;
+    s = start(s);
+    expect(lastLog(s, 'quietResult')).toMatchObject({ full: true, bribe: true });
+    expect(s.prompt?.kind).toBe('support');
+  });
+
+  it('взятка у атакующего или защищающегося — «Есть чё?» работает как обычно', () => {
+    let s = mk();
+    s.bribe = { briber: P(2), bribed: P(1) } as any;
+    s = start(s);
+    expect(s.prompt?.kind).toBe('quietPoll');
+  });
+
+  it('кто выбрал Полный бой — видно всем', () => {
+    let s = start(mk());
+    s = act(s, P(3), { type: 'choose', value: 'full' });
+    expect(lastLog(s, 'quietFull')).toMatchObject({ player: P(3) });
+  });
+});

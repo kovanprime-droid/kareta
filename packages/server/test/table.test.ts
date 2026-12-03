@@ -249,6 +249,20 @@ describe('Настройка таймеров в лобби', () => {
   });
 });
 
+describe('«Есть чё?» в лобби', () => {
+  it('хозяин включает, все видят, партия идёт с настройкой; не хозяин и во время партии — нельзя', () => {
+    const { t } = table3();
+    const other = t.seats.find((s) => s.id !== t.host)!.id;
+    expect(t.viewFor(other).esChe).toBe(false);
+    expect(t.setEsChe(other, true)).toMatch(/хозяин/);
+    expect(t.setEsChe(t.host!, true)).toBeNull();
+    expect(t.viewFor(other).esChe).toBe(true);
+    expect(t.start(t.host!, false)).toBeNull();
+    expect(t.state!.config.esChe).toBe(true);
+    expect(t.setEsChe(t.host!, false)).toMatch(/до начала/);
+  });
+});
+
 describe('стол: зрители (решения 9.1–9.2)', () => {
   it('зритель входит и в лобби, и во время партии, ник не пересекается с игроками', () => {
     const { t } = table3();

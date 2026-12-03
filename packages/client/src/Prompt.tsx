@@ -37,6 +37,8 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
       return `${nm(pub.to)} отвечает на обмен от ${nm(pub.from)}`;
     case 'defenderPriest':
       return `${nm(pub.defender)} решает, как встретить атаку`;
+    case 'quietPoll':
+      return `Есть чё? ${nm(pub.attacker)} против ${nm(pub.defender)}: пусть сами разбираются?`;
     case 'support':
       return `${nm(pub.player)} выбирает, кого поддержать`;
     case 'priestGive':
@@ -93,6 +95,19 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
           <p>Вас атакуют. Можно сыграть Священника до выбора поддержки.</p>
           {priv.priest && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Священника</button>}{' '}
           <OkButton onClick={() => ctx.act({ type: 'ok' })} />
+        </div>
+      );
+    case 'quietPoll':
+      return (
+        <div>
+          <p className="step">Пусть сами разбираются?</p>
+          <p className="hint">Если все нажмут «Ок», поддержки не будет. Хватит одного «Полный бой» — бой по обычным правилам.</p>
+          <div className="row okrow">
+            <button className="big" data-hotkey="KeyF" onClick={() => ctx.act({ type: 'choose', value: 'full' })}>
+              Полный бой <span className="hk">(F)</span>
+            </button>{' '}
+            <OkButton onClick={() => ctx.act({ type: 'choose', value: 'ok' })} />
+          </div>
         </div>
       );
     case 'support':
@@ -250,7 +265,7 @@ function PickOwn({ g, act, uids, text, button }: Ctx & { uids: string[]; text: s
 
 // ---------- Ход ----------
 
-type Mode = null | 'trade' | 'attack' | 'declare' | 'profession' | 'hammer' | 'magister';
+type Mode = null | 'trade' | 'attack' | 'quiet' | 'declare' | 'profession' | 'hammer' | 'magister';
 
 function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
   const others = g.players.filter((p) => p.id !== g.you).map((p) => p.id);
@@ -268,6 +283,15 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
       <div>
         <p className="step">Кого атакуете?</p>
         <PlayerButtons ids={others} nm={nm} onPick={(t) => act({ type: 'attack', target: t })} />
+        {back}
+      </div>
+    );
+  if (mode === 'quiet')
+    return (
+      <div>
+        <p className="step">Есть чё? Кого атакуете?</p>
+        <p className="hint">Остальных спросят: «Пусть сами разбираются?»</p>
+        <PlayerButtons ids={others} nm={nm} onPick={(t) => act({ type: 'attack', target: t, quiet: true })} />
         {back}
       </div>
     );
@@ -315,6 +339,13 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
           ⚜ Профессия
         </button>
       </div>
+      {priv.esChe && (
+        <div className="actions">
+          <button className="big" data-hotkey="KeyZ" disabled={!can('attack')} onClick={() => setMode('quiet')}>
+            🤫 Есть чё? (Атака) <span className="hk">(Z)</span>
+          </button>
+        </div>
+      )}
       {priv.attackBlocked && (
         <p className="hint">Атака запрещена: {priv.attackBlocked === 'shackles' ? 'Кандалы' : 'Парламентёр'}.</p>
       )}
