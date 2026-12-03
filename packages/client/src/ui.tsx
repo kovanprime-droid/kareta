@@ -311,3 +311,23 @@ export function Avatar({ id, shield }: { id: string; shield?: boolean }) {
 
 /** Карта принадлежности лицом вверх (файлы affiliation_a / affiliation_b в art/). */
 export const affCard = (org: string | null | undefined) => 'affiliation_' + String(org ?? '').toLowerCase();
+
+/** Кнопка «Понятно»: окно закрывается само через `seconds` секунд (обратный отсчёт на кнопке). */
+export function GotItButton({ onClose, seconds = 3 }: { onClose: () => void; seconds?: number }) {
+  const [left, setLeft] = useState(seconds);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (left <= 0) {
+      close.current();
+      return;
+    }
+    const t = window.setTimeout(() => setLeft((x) => x - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return (
+    <button className="ok big" data-hotkey="Space" onClick={onClose}>
+      Понятно <span className="hk">(Пробел) · {left}</span>
+    </button>
+  );
+}

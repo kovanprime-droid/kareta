@@ -3,7 +3,7 @@ import { characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
-import { Avatar, CardBack, CardPreview, GameCard, PHONE_QUERY, affCard, useMedia } from './ui';
+import { Avatar, CardBack, CardPreview, GameCard, GotItButton, PHONE_QUERY, affCard, useMedia } from './ui';
 import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
@@ -464,9 +464,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
           <div className="reveal-body">
             <GameCard id={e.card} size="lg" />
           </div>
-          <button className="ok big" data-hotkey="Space" onClick={() => setShown(null)}>
-            Понятно (Пробел)
-          </button>
+          <GotItButton key={e.n} onClose={() => setShown(null)} />
         </div>
       </div>
     );
@@ -498,9 +496,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
             </div>
           )}
         </div>
-        <button className="ok big" data-hotkey="Space" onClick={() => setShown(null)}>
-          Понятно <span className="hk">(Пробел)</span>
-        </button>
+        <GotItButton key={e.n} onClose={() => setShown(null)} />
       </div>
     </div>
   );
@@ -545,9 +541,7 @@ function TradeEffects({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
             </div>
           ))}
         </div>
-        <button className="ok big" data-hotkey="Space" onClick={() => setClosed(key)}>
-          Понятно <span className="hk">(Пробел)</span>
-        </button>
+        <GotItButton key={key + ':' + effects.length} onClose={() => setClosed(key)} />
       </div>
     </div>
   );
