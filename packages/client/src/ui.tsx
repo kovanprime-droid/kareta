@@ -1,3 +1,4 @@
+import { sortByHand, useHandOrder } from './handOrder';
 import { useEffect, useRef, useState } from 'react';
 import { artUrl } from './art';
 import { cardCategory, cardName, cardText, profName, profText, orgName } from './names';
@@ -241,9 +242,10 @@ export function CardSelect(props: {
   value: string | null;
   onChange: (uid: string) => void;
 }) {
+  const ord = useHandOrder();
   return (
     <div className="cardpick">
-      {props.uids.map((u) => (
+      {sortByHand(props.uids, (u) => u, ord).map((u) => (
         <GameCard key={u} id={props.idOf(u)} selected={props.value === u} onClick={() => props.onChange(u)} />
       ))}
     </div>

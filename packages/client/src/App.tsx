@@ -3,6 +3,7 @@ import { DEFAULT_TIMERS, characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, savedSpectator, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
+import { setHandOrder, useHandOrder } from './handOrder';
 import { Avatar, CardBack, CardPreview, GameCard, GotItButton, LONG_PRESS_MS, PHONE_QUERY, affCard, showPreview, useMedia } from './ui';
 import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
@@ -887,7 +888,8 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
 
 function Me({ me: m, nm }: { g: PlayerView; me: NonNullable<PlayerView['me']>; nm: (id: string) => string }) {
   // Порядок карт в руке — только у вас в браузере: перетаскивайте карты мышью.
-  const [order, setOrder] = useState<string[]>([]);
+  const order = useHandOrder();
+  const setOrder = setHandOrder;
   const [drag, setDrag] = useState<string | null>(null);
   const pos = (u: string) => {
     const i = order.indexOf(u);
