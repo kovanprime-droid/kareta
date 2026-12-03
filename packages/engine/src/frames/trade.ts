@@ -349,8 +349,7 @@ export const tradeHandler: FrameHandler = {
             diplomatGive(s, f, matches[0].uid);
             return;
           }
-          // Решение 3.5: показывает руку Дипломату, дальше обычный обмен.
-          addPrivate(s, f.offerer, { type: 'sawHand', player: f.partner, cards: player(s, f.partner).hand.map((c) => c.id) });
+          // Решение 3.5: названного предмета нет — обычный обмен (руку не показывает: программа сама проверяет).
           addLog(s, { type: 'diplomatMiss', player: f.partner });
         }
         f.step = 'respond';

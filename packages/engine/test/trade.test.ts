@@ -144,7 +144,7 @@ describe('Обмен (спецификация 4)', () => {
     // Назвал «Сумку» — при пустой колоде её нет: партнёр показывает руку.
     const bag = trade(mk(['bag_a', 'gloves']), 'bag_a');
     expect(bag.prompt?.kind).toBe('tradeResponse');
-    expect(priv(bag, P(0), 'sawHand')).toMatchObject({ player: P(1) });
+    expect(priv(bag, P(0), 'sawHand')).toBeUndefined();
     // Есть и Ключ, и Сумка А — партнёр выбирает сам.
     let s = trade(mk(['bag_a', 'victory_a', 'gloves']), 'victory_a');
     expect(s.prompt?.kind).toBe('diplomatGive');
@@ -156,12 +156,12 @@ describe('Обмен (спецификация 4)', () => {
     expect(hand(finish(s), P(0))).toEqual(['bag_a']);
   });
 
-  it('решение 3.5: Дипломат — если предмета нет, партнёр показывает руку и может отказаться', () => {
+  it('решение 3.5: Дипломат — если предмета нет, обычный обмен, партнёр может отказаться', () => {
     let s = scenario({ players: [{ hand: ['dagger'], prof: 'diplomat' }, { hand: ['victory_a', 'gloves'] }, { hand: ['rum'] }, { hand: ['net'] }] });
     s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), diplomat: 'whip' });
     s = okAll(s);
     expect(s.prompt?.kind).toBe('tradeResponse');
-    expect(priv(s, P(0), 'sawHand')).toMatchObject({ player: P(1), cards: ['victory_a', 'gloves'] });
+    expect(priv(s, P(0), 'sawHand')).toBeUndefined(); // руку не показывает
     s = act(s, P(1), { type: 'refuse' });
     expect(hand(s, P(0))).toEqual(['dagger']);
   });
