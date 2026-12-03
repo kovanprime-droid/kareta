@@ -167,7 +167,7 @@ function useSounds(g: PlayerView | null | undefined) {
     prev.current = { turn: myTurn, status: g.status, trade, logN };
     if (!p) return; // первый показ (в том числе после переподключения) — без звуков
     if (g.status === 'finished' && p.status !== 'finished') return play('gameover');
-    if (g.log.some((e: any) => e.n > p.logN && e.type === 'attack')) play('attack');
+    if (g.log.some((e: any) => e.n > p.logN && e.type === 'attack' && e.defender === g.you)) play('attack');
     else if (trade !== -1 && trade !== p.trade) play('trade');
     else if (myTurn && myTurn !== p.turn) play('turn');
   });
