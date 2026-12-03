@@ -36,7 +36,7 @@ export interface PlayerView {
   parliament: boolean;
   compassLocked: boolean;
   combat: Record<string, unknown> | null;
-  trade: { offerer: PlayerId; partner: PlayerId; step: string } | null;
+  trade: { offerer: PlayerId; partner: PlayerId; step: string; /** Учёный или Перекупщик, вступивший в обмен. */ third: PlayerId | null } | null;
   prompt: {
     kind: string;
     players: PlayerId[];
@@ -105,7 +105,7 @@ export function getPlayerView(s: GameState, pid: PlayerId): PlayerView {
           forcedWinner: combat.forced,
         }
       : null,
-    trade: trade ? { offerer: trade.offerer, partner: trade.partner, step: trade.step } : null,
+    trade: trade ? { offerer: trade.offerer, partner: trade.partner, step: trade.step, third: trade.reseller?.player ?? trade.scientist?.player ?? null } : null,
     prompt: s.prompt
       ? {
           kind: s.prompt.kind,

@@ -94,7 +94,8 @@ function rumEligible(s: GameState, pid: PlayerId, prof: Frame): boolean {
 export const rumHandler: FrameHandler = {
   run(s, f) {
     const prof = parentOf(s, f);
-    const ids = allIds(s);
+    // Сыгравший профессию в окне Рома не участвует (решение 8.6).
+    const ids = allIds(s).filter((p) => p !== prof.player);
     const waiting = ids.filter((p) => !f.oks.includes(p));
     if (waiting.length === 0) {
       pop(s, f);

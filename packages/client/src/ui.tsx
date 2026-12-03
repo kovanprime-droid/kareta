@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { artUrl } from './art';
-import { cardCategory, cardName, cardText, profName, profText } from './names';
+import { cardCategory, cardName, cardText, profName, profText, orgName } from './names';
 
 const CAT_ICON: Record<string, string> = {
   combat: '⚔',
@@ -34,9 +34,11 @@ export function GameCard({
   className?: string;
   nopreview?: boolean;
 }) {
-  const cat = prof ? 'prof' : cardCategory(id);
-  const name = prof ? profName(id) : cardName(id);
-  const text = prof ? profText(id) : cardText(id);
+  // Карта принадлежности: id вида affiliation_a / affiliation_b.
+  const aff = id.startsWith('affiliation_') ? id.slice(12).toUpperCase() : null;
+  const cat = aff ? 'victory' : prof ? 'prof' : cardCategory(id);
+  const name = aff ? orgName(aff) : prof ? profName(id) : cardName(id);
+  const text = aff ? '' : prof ? profText(id) : cardText(id);
   const art = artUrl(id);
   return (
     <div
@@ -208,3 +210,6 @@ export function Avatar({ id, shield }: { id: string; shield?: boolean }) {
   if (!art) return null;
   return <div className="avatar" style={{ backgroundImage: `url(${art})` }} title={shield ? 'щит' : 'меч'} />;
 }
+
+/** Карта принадлежности лицом вверх (файлы affiliation_a / affiliation_b в art/). */
+export const affCard = (org: string | null | undefined) => 'affiliation_' + String(org ?? '').toLowerCase();

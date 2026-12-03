@@ -3,7 +3,7 @@ import { characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
-import { Avatar, CardBack, CardPreview, GameCard } from './ui';
+import { Avatar, CardBack, CardPreview, GameCard, affCard } from './ui';
 import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
@@ -180,13 +180,14 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
       const sup = c.supporters.find((x: any) => x.p === id && x.side !== 'none');
       if (sup) return sup.side === 'att' ? '⚔ за атакующего' : '🛡 за защищающегося';
     }
-    if (g.trade && (g.trade.offerer === id || g.trade.partner === id)) return '⇄ обмен';
+    if (g.trade && (g.trade.offerer === id || g.trade.partner === id || g.trade.third === id)) return '⇄ обмен';
     return null;
   };
   const p = g.prompt;
   return (
     <>
       <Reveal g={g} nm={nm} />
+      <TradeEffects g={g} nm={nm} />
       <CardPreview />
       {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
       <div className="board">
@@ -222,6 +223,8 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
                     </div>
                     {p.mine ? (
                       <PromptControls key={p.timerId + p.kind} g={g} nm={nm} send={send} />
+                    ) : p.kind === 'window' && (p.public as any).window === 'rum' && (p.public as any).player === g.you ? (
+                      <p className="rumwait">Другие игроки могут использовать Ром</p>
                     ) : p.kind === 'window' ? (
                       <p className="hint">Ожидайте решения других игроков…</p>
                     ) : (
@@ -243,6 +246,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
 /** Двойная стрелка между участниками обмена или стычки: дугой вдоль края стола, чтобы не закрывать центр. */
 function Arrow({ g, angle }: { g: PlayerView; angle: Map<string, number> }) {
   const c = g.combat as any;
+  if (!c && g.trade?.third) return <TriArrow ids={[g.trade.offerer, g.trade.partner, g.trade.third]} angle={angle} />;
   const pair: [string, string, string] | null = c ? [c.attacker, c.defender, '⚔'] : g.trade ? [g.trade.offerer, g.trade.partner, '⇄'] : null;
   if (!pair) return null;
   let a1 = angle.get(pair[0]) ?? 0;
@@ -283,6 +287,44 @@ function Arrow({ g, angle }: { g: PlayerView; angle: Map<string, number> }) {
       </svg>
       <div className={'arrowicon ' + kind} style={{ left: `${50 + 45 * Math.cos(mid)}%`, top: `${50 + 45 * Math.sin(mid)}%` }}>
         {pair[2]}
+      </div>
+    </>
+  );
+}
+
+/** Учёный или Перекупщик в обмене: треугольник стрелок между тремя участниками прямо через стол. */
+function TriArrow({ ids, angle }: { ids: string[]; angle: Map<string, number> }) {
+  const R = 0.78;
+  const pt = (id: string) => {
+    const a = angle.get(id) ?? 0;
+    return [50 + 50 * R * Math.cos(a), 50 + 50 * R * Math.sin(a)];
+  };
+  const pts = ids.map(pt);
+  const edges = [
+    [pts[0], pts[1]],
+    [pts[1], pts[2]],
+    [pts[2], pts[0]],
+  ].map(([p, q]) => {
+    // Немного не доводим до мест, чтобы наконечники не прятались под карточками.
+    const k = 0.12;
+    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, q[0] + (p[0] - q[0]) * k, q[1] + (p[1] - q[1]) * k];
+  });
+  const cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
+  const cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+  return (
+    <>
+      <svg className="arrow trade tri" width="100%" height="100%">
+        <defs>
+          <marker id="ah-tri" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" className="head" />
+          </marker>
+        </defs>
+        {edges.map(([x1, y1, x2, y2], i) => (
+          <line key={i} x1={`${x1}%`} y1={`${y1}%`} x2={`${x2}%`} y2={`${y2}%`} markerStart="url(#ah-tri)" markerEnd="url(#ah-tri)" />
+        ))}
+      </svg>
+      <div className="arrowicon trade" style={{ left: `${cx}%`, top: `${cy}%` }}>
+        ⇄
       </div>
     </>
   );
@@ -373,6 +415,46 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   );
 }
 
+/** После обмена: всем показываем, кто какое обменное свойство сыграл (когда все свойства разыграны). */
+function TradeEffects({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
+  const log = g.log as any[];
+  const lastDone = (): number => {
+    for (let i = log.length - 1; i >= 0; i--) if (log[i].type === 'tradeDone') return i;
+    return -1;
+  };
+  // Уже прошедший обмен (до открытия страницы) не показываем.
+  const [closed, setClosed] = useState<number>(() => (lastDone() >= 0 ? log[lastDone()].n : -1));
+  const start = lastDone();
+  if (start < 0) return null;
+  const key = log[start].n;
+  if (closed === key) return null;
+  const effects: any[] = [];
+  for (let i = start + 1; i < log.length; i++) {
+    if (['tradeOffer', 'turnStart', 'attack'].includes(log[i].type)) break;
+    if (log[i].type === 'tradeEffect') effects.push(log[i]);
+  }
+  if (!effects.length || g.prompt?.kind === 'tradeEffect') return null;
+  return (
+    <div className="overlay" onClick={() => setClosed(key)}>
+      <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
+        <div className="reveal-title">Обменные свойства</div>
+        <div className="teffects">
+          {effects.map((e) => (
+            <div key={e.n} className="teffect">
+              <b>{nm(e.player)}</b> играет
+              <GameCard id={e.card} />
+              {e.viaMirror && <span className="hint">через Зеркало</span>}
+            </div>
+          ))}
+        </div>
+        <button className="ok big" onClick={() => setClosed(key)}>
+          Понятно
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Seat({
   pl,
   me,
@@ -394,6 +476,11 @@ function Seat({
   return (
     <div className={'seat' + (me ? ' me' : '') + (current ? ' current' : '') + (offline ? ' offline' : '')} style={style}>
       <Avatar id={pl.characterId} shield={!!role && role.startsWith('🛡')} />
+      {!me && (
+        <div className="seatprof" title={pl.profession ? undefined : 'Профессия скрыта'}>
+          {pl.profession ? <GameCard id={pl.profession} prof size="sm" /> : <CardBack kind="profession" />}
+        </div>
+      )}
       <div className="seatbody">
         <div className="seatname">
           {current && '▶ '}
@@ -411,7 +498,7 @@ function Seat({
           </div>
         )}
         <div className="seatinfo">
-          {pl.profession ? <span className="profbadge" title={profText(pl.profession)}>⚜ {profName(pl.profession)}</span> : !me && <span className="hint">профессия скрыта</span>}
+          {me && pl.profession && <span className="profbadge" title={profText(pl.profession)}>⚜ {profName(pl.profession)}</span>}
         </div>
         {role && <div className="role">{role}</div>}
         {offline && <div className="off">отключён</div>}
@@ -447,11 +534,7 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
           {!g.table.hasCard ? (
             <span className="hint">нет карты принадлежности</span>
           ) : g.table.revealed ? (
-            <div className="gcard sm cat-victory">
-              <div className="gc-top">
-                <span className="gc-name">{orgName(g.table.org)}</span>
-              </div>
-            </div>
+            <GameCard id={affCard(g.table.org)} size="sm" />
           ) : (
             <CardBack kind="affiliation" />
           )}
@@ -480,15 +563,16 @@ function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   return (
     <div className="mine-area">
       <div className="mestatus">
-        <span>
-          Принадлежность: <b>{orgName(m.affiliation)}</b>
-        </span>
         {m.isMagister && <span>👑 вы Магистр</span>}
         {m.bribe && (
           <span>Взятка: {m.bribe.role === 'bribed' ? `вас подкупил ${nm(m.bribe.other)}` : `вы подкупили ${nm(m.bribe.other)}`}</span>
         )}
       </div>
       <div className="myhand">
+        <div className="myaff">
+          <GameCard id={affCard(m.affiliation)} />
+          <div className="hint">принадлежность</div>
+        </div>
         <div className="myprof">
           <GameCard id={m.profession.id} prof dim={m.profession.used} />
           <div className="hint">

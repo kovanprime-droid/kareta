@@ -213,3 +213,15 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .avatarbtn.taken { opacity: .35; }
 .avatarbtn .owner { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; font-weight: normal; background: rgba(0,0,0,.7); padding: 1px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .avatars .avatarbtn, .avatars .avatarbtn:hover, .avatars .avatarbtn.sel, .avatars .avatarbtn.sel:hover { background-size: cover; background-position: center; background-repeat: no-repeat; }
+
+/* Профессия противника рядом с аватаркой */
+.seatprof { flex: none; }
+.seatprof .gcard.sm { width: 46px; height: 64px; padding: 2px; }
+.seatprof .gcard.sm:not(.hasart) .gc-text { display: none; }
+.seatprof .gcard.sm:not(.hasart) .gc-name { font-size: 8px; }
+.seat:has(.seatprof) { max-width: 270px; }
+/* Карта принадлежности в руке */
+.myaff { text-align: center; padding-right: 16px; border-right: 1px solid var(--line); }
+.rumwait { color: var(--gold); font-weight: bold; text-align: center; margin: 6px 0; }
+.teffects { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin: 10px 0; }
+.teffect { display: flex; flex-direction: column; align-items: center; gap: 6px; }
