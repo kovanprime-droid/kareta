@@ -709,11 +709,11 @@ function GameOver({ g, v, nm, send }: { g: PlayerView; v: TableView; nm: (id: st
       <p>
         {r.winner && r.by && r.reason !== 'declared' ? (
           <>
-            <b>{nm(r.by)}</b> совершил ошибку. Победила <b>{orgName(r.winner)}</b>
+            <b>{nm(r.by)}</b> совершил ошибку. Побеждает <b>{orgName(r.winner)}</b>
           </>
         ) : r.winner ? (
           <>
-            Победила <b>{orgName(r.winner)}</b>
+            Побеждает <b>{orgName(r.winner)}</b>
           </>
         ) : r.reason === 'abandoned' ? (
           <>Партия прервана без победителя: {(r.left ?? []).map(nm).join(', ')} не вернулся за 5 минут</>
