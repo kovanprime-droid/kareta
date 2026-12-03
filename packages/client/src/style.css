@@ -225,3 +225,6 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .rumwait { color: var(--gold); font-weight: bold; text-align: center; margin: 6px 0; }
 .teffects { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin: 10px 0; }
 .teffect { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+.mute { margin-left: auto; background: transparent; border: none; font-size: 20px; padding: 2px 6px; }
+.mute:hover:not(:disabled) { background: rgba(255,255,255,.08); }
