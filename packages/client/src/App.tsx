@@ -173,20 +173,34 @@ function useSounds(g: PlayerView | null | undefined) {
   });
 }
 
+/**
+ * Горячие клавиши: кнопка с data-hotkey="<код клавиши>" нажимается этой клавишей.
+ * Код клавиши не зависит от раскладки (A работает и на русской раскладке). Окно поверх стола — в приоритете.
+ */
+function useHotkeys() {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+      const all = [...document.querySelectorAll<HTMLButtonElement>(`button[data-hotkey="${e.code}"]`)].filter(
+        (b) => !b.disabled && b.offsetParent !== null,
+      );
+      const btn = all.find((b) => b.closest('.overlay')) ?? all[0];
+      if (!btn) return;
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      btn.click();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+}
+
 function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   const g = v.game;
   const now = useNow(skew);
   useSounds(g);
-  useEffect(() => {
-    // Горячая клавиша «Ок» в окнах реакции.
-    const h = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (e.key !== 'Enter' || tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON') return;
-      if (g?.prompt?.mine && ['window', 'defenderPriest'].includes(g.prompt.kind)) send('action', { type: 'ok' });
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [g?.prompt?.timerId, g?.prompt?.mine, g?.prompt?.kind]);
+  useHotkeys();
   if (!g) return <div className="panel">Вы не участвуете в этой партии.</div>;
   const nm = (id: string) => g.players.find((p) => p.id === id)?.name ?? v.seats.find((s) => s.id === id)?.name ?? id;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : null;
@@ -433,8 +447,8 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
             </div>
           )}
         </div>
-        <button className="ok big" onClick={() => setShown(null)}>
-          Понятно
+        <button className="ok big" data-hotkey="Space" onClick={() => setShown(null)}>
+          Понятно (Пробел)
         </button>
       </div>
     </div>
@@ -473,8 +487,8 @@ function TradeEffects({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
             </div>
           ))}
         </div>
-        <button className="ok big" onClick={() => setClosed(key)}>
-          Понятно
+        <button className="ok big" data-hotkey="Space" onClick={() => setClosed(key)}>
+          Понятно (Пробел)
         </button>
       </div>
     </div>
