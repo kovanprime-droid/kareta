@@ -316,7 +316,9 @@ export const tradeHandler: FrameHandler = {
     switch (f.step) {
       case 'diplomat': {
         if (f.diplomat) {
-          const named = legalResponses(s, f).find((c) => c.id === f.diplomat);
+          // Решение 8.11: «Сумка» — любая сумка, конкретную (организации А или Б) потребовать нельзя.
+          const isBag = (id: string) => id.startsWith('bag_');
+          const named = legalResponses(s, f).find((c) => c.id === f.diplomat || (isBag(c.id) && isBag(f.diplomat)));
           if (named) {
             // У партнёра есть названный предмет: отказаться нельзя.
             toLimbo(s, f.partner, named.uid);
