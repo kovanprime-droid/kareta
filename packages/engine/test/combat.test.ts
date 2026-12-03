@@ -446,12 +446,24 @@ describe('«Есть чё? (Атака)» (решение 8.15)', () => {
     expect(lastLog(s, 'quietResult')).toMatchObject({ full: false });
   });
 
-  it('подкупленный среди поддержки — бой обычный, даже если все нажали Ок', () => {
-    let s = start(mk());
+  it('подкупленный среди поддержки — вопрос не задаётся, сразу обычная поддержка', () => {
+    let s = mk();
     s.bribe = { briber: P(0), bribed: P(2) } as any;
-    s = act(s, P(2), { type: 'choose', value: 'ok' });
-    s = act(s, P(3), { type: 'choose', value: 'ok' });
-    expect(lastLog(s, 'quietResult')).toMatchObject({ full: true });
+    s = start(s);
+    expect(lastLog(s, 'quietResult')).toMatchObject({ full: true, bribe: true });
     expect(s.prompt?.kind).toBe('support');
+  });
+
+  it('взятка у атакующего или защищающегося — «Есть чё?» работает как обычно', () => {
+    let s = mk();
+    s.bribe = { briber: P(2), bribed: P(1) } as any;
+    s = start(s);
+    expect(s.prompt?.kind).toBe('quietPoll');
+  });
+
+  it('кто выбрал Полный бой — видно всем', () => {
+    let s = start(mk());
+    s = act(s, P(3), { type: 'choose', value: 'full' });
+    expect(lastLog(s, 'quietFull')).toMatchObject({ player: P(3) });
   });
 });

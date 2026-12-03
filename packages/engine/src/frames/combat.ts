@@ -477,13 +477,18 @@ export const combatHandler: FrameHandler = {
           setStep(f, 'support');
           return;
         }
+        // Подкупленный среди поддержки обязан сразу отработать взятку — вопрос не задаётся, бой обычный.
+        const bribed = !!s.bribe && f.queue.includes(s.bribe.bribed) && isMain(f, s.bribe.briber);
+        if (bribed) {
+          addLog(s, { type: 'quietResult', full: true, bribe: true });
+          setStep(f, 'support');
+          return;
+        }
         if (waiting.length && !f.quietFull) {
           setPrompt(s, f, 'quietPoll', waiting, 'reaction', { attacker: f.att, defender: f.def }, Object.fromEntries(waiting.map((p: PlayerId) => [p, {}])));
           return;
         }
-        // Подкупленный среди поддержки — бой всегда обычный.
-        const bribed = !!s.bribe && f.queue.includes(s.bribe.bribed) && isMain(f, s.bribe.briber);
-        const full = f.quietFull || bribed;
+        const full = !!f.quietFull;
         addLog(s, { type: 'quietResult', full });
         if (!full) f.queue = [];
         setStep(f, 'support');
@@ -605,7 +610,10 @@ export const combatHandler: FrameHandler = {
         check(a.type === 'choose' && (a.value === 'ok' || a.value === 'full'), 'Нажмите «Ок» или «Полный бой»');
         check(f.queue.includes(pid) && !f.oks.includes(pid), 'Вы уже ответили');
         f.oks.push(pid);
-        if (a.value === 'full') f.quietFull = true;
+        if (a.value === 'full') {
+          f.quietFull = true;
+          addLog(s, { type: 'quietFull', player: pid }); // кто выбрал полный бой, видят все
+        }
         return;
       }
       case 'support': {
