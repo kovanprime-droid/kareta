@@ -354,6 +354,7 @@ export const tradeHandler: FrameHandler = {
         const waiting = allIds(s).filter((p) => mayIntervenePublic(s, f, p) && !f.oks.includes(p));
         if (waiting.length === 0) {
           f.step = 'swap';
+          delete f.tid;
           return;
         }
         const priv: Record<string, Record<string, unknown>> = {};
@@ -398,6 +399,7 @@ export const tradeHandler: FrameHandler = {
         f.queue = buildQueue(s, f);
         f.qi = 0;
         f.step = 'effects';
+        delete f.tid; // у решения о свойстве свой полный таймер, не остаток окна реакции
         return;
       }
       case 'effects': {

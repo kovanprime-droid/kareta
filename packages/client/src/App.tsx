@@ -526,8 +526,15 @@ function TradeEffects({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
           {effects.map((e) => (
             <div key={e.n} className="teffect">
               <b>{nm(e.player)}</b> играет
-              <GameCard id={e.card} />
-              {e.viaMirror && <span className="hint">через Зеркало</span>}
+              {e.viaMirror ? (
+                <div className="mirrorstack" title="Зеркало копирует свойство карты">
+                  <GameCard id="mirror" />
+                  <GameCard id={e.card} size="sm" className="mirrorcopy" />
+                </div>
+              ) : (
+                <GameCard id={e.card} />
+              )}
+              {e.viaMirror && <span className="hint">Зеркало копирует «{cardName(e.card)}»</span>}
             </div>
           ))}
         </div>
