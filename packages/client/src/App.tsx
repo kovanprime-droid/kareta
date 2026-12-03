@@ -656,7 +656,7 @@ function Me({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
             {m.profession.used ? ', использована' : ''}
           </div>
         </div>
-        <div className="handcards">
+        <div className="handcards" style={{ ['--n' as any]: m.hand.length }}>
           {ordered.map((c) => (
             <div
               key={c.uid}

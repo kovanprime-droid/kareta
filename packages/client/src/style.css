@@ -303,12 +303,18 @@ button { touch-action: manipulation; }
   .decks { gap: 10px; }
   .deck .gcard.back, .deck .gcard.sm.cat-victory { width: 38px; height: 53px; }
   .tableinfo .hint { font-size: 11px; }
-  /* Рука — одной лентой с прокруткой вбок */
+  /* Рука: все карты видны сразу — принадлежность и профессия маленькими сверху, багаж во всю ширину без прокрутки */
   .mine-area { padding: 6px 4px 8px; margin: 8px -6px 0; }
-  .myhand { justify-content: flex-start; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
-  .myaff, .myprof { padding-right: 8px; flex: none; }
-  .handcards { flex-wrap: nowrap; gap: 6px; }
-  .handcards .hint { white-space: nowrap; }
+  .myhand { flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
+  .myaff, .myprof { display: flex; align-items: center; gap: 6px; padding-right: 0; border-right: none; flex: none; }
+  .myaff .gcard, .myprof .gcard { width: 34px; height: 48px; }
+  .myaff .hint, .myprof .hint { font-size: 11px; }
+  .handcards { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  .handcards .dragslot { flex: 0 0 clamp(44px, calc((100% - (var(--n, 1) - 1) * 4px) / var(--n, 1)), 76px); }
+  .handcards .gcard { width: 100%; height: auto; aspect-ratio: 5 / 7; }
+  .handcards .gcard:not(.hasart) { padding: 3px; }
+  .handcards .gcard:not(.hasart) .gc-text { display: none; }
+  .handcards .gcard:not(.hasart) .gc-name { font-size: 9px; }
   /* Стычка */
   .combat { padding: 6px; }
   .csides { gap: 4px; }
@@ -331,7 +337,12 @@ button { touch-action: manipulation; }
   table { font-size: 12px; }
   .avatarbtn { width: 52px; height: 72px; }
 }
-/* Телефон боком: рука не прилипает к низу, чтобы не съедать экран */
+/* Телефон боком: рука ниже, чтобы не съедать экран */
 @media (pointer: coarse) and (max-height: 520px) {
-  .mine-area { position: static; }
+  /* всё в одну строку: места вширь много, а в высоту мало */
+  .myhand { flex-wrap: nowrap; gap: 8px; }
+  .myaff, .myprof { flex-direction: column; gap: 0; }
+  .myaff .hint, .myprof .hint { font-size: 10px; }
+  .handcards { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-start; }
+  .handcards .dragslot { flex: 0 1 56px; min-width: 0; }
 }
