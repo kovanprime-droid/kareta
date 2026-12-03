@@ -7,16 +7,21 @@ import { Avatar, CardBack, CardPreview, GameCard, affCard } from './ui';
 import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
 import { logText } from './log';
+import { play, useMuted } from './sound';
 
 type Send = (type: string, payload?: unknown) => void;
 
 export function App() {
   const t = useTable();
+  const [muted, toggleMute] = useMuted();
   return (
     <div className="app">
       <header>
         <h1>{GAME_NAME}</h1>
         {t.code && <span className="hint">стол {t.code}</span>}
+        <button className="mute" onClick={toggleMute} title={muted ? 'Включить звук' : 'Выключить звук'}>
+          {muted ? '🔇' : '🔊'}
+        </button>
       </header>
       {t.status === 'reconnecting' && (
         <div className="error">Связь с сервером прервалась. Возвращаемся за стол… Ваше место ждёт вас 5 минут.</div>
@@ -151,9 +156,27 @@ function useNow(skew: number) {
   return now;
 }
 
+function useSounds(g: PlayerView | null | undefined) {
+  const prev = useRef<{ turn: string; status: string; trade: number; logN: number } | null>(null);
+  useEffect(() => {
+    if (!g) return;
+    const myTurn = g.status === 'playing' && g.currentPlayer === g.you ? `${g.turnNumber}` : '';
+    const trade = g.prompt?.mine && g.prompt.kind === 'tradeResponse' ? g.prompt.timerId : -1;
+    const logN = g.log.length ? g.log[g.log.length - 1].n : 0;
+    const p = prev.current;
+    prev.current = { turn: myTurn, status: g.status, trade, logN };
+    if (!p) return; // первый показ (в том числе после переподключения) — без звуков
+    if (g.status === 'finished' && p.status !== 'finished') return play('gameover');
+    if (g.log.some((e: any) => e.n > p.logN && e.type === 'attack')) play('attack');
+    else if (trade !== -1 && trade !== p.trade) play('trade');
+    else if (myTurn && myTurn !== p.turn) play('turn');
+  });
+}
+
 function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   const g = v.game;
   const now = useNow(skew);
+  useSounds(g);
   useEffect(() => {
     // Горячая клавиша «Ок» в окнах реакции.
     const h = (e: KeyboardEvent) => {
