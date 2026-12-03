@@ -19,14 +19,16 @@ export function tableCode(): string {
 }
 
 export class KaretaRoom extends Room {
-  maxClients = 16;
+  maxClients = 40;
   table!: Table;
   /** sessionId клиента → место за столом. */
   seatOf = new Map<string, string>();
   /** Какой клиент сейчас держит место. */
   clientOfSeat = new Map<string, string>();
   /** Ник и ключ клиента: нужны, чтобы вернуть его на место после обрыва связи. */
-  who = new Map<string, { name: string; key: string }>();
+  who = new Map<string, { name: string; key: string; spectator?: boolean }>();
+  /** sessionId клиента → id зрителя. */
+  specOf = new Map<string, string>();
   private emptyTimer: NodeJS.Timeout | null = null;
 
   onCreate() {
@@ -41,27 +43,47 @@ export class KaretaRoom extends Room {
     });
     this.table.onTimeout = () => this.pushViews();
 
+    this.onMessage('sit', (client) => {
+      const id = this.specOf.get(client.sessionId);
+      if (!id) return this.reply(client, 'Вы уже за столом');
+      const r = this.table.sit(id);
+      if (!r.ok) return this.reply(client, r.error);
+      this.specOf.delete(client.sessionId);
+      const me = this.who.get(client.sessionId)!;
+      this.take(client, r.seat.id, { name: me.name, key: me.key });
+    });
     this.onMessage('start', (client, msg: { timersOn?: boolean; debug?: DebugStart }) => {
+      if (this.spectatorBlocked(client)) return;
       const debug = msg?.debug && typeof msg.debug === 'object' ? msg.debug : undefined;
       this.reply(client, this.table.start(this.seat(client), msg?.timersOn !== false, debug));
     });
     this.onMessage('timers', (client, msg: { values?: unknown }) => {
+      if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.setTimers(this.seat(client), msg?.values));
     });
     this.onMessage('avatar', (client, msg: { id?: string | null }) => {
+      if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.chooseAvatar(this.seat(client), typeof msg?.id === 'string' ? msg.id : null));
     });
     this.onMessage('toLobby', (client) => {
+      if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.toLobby(this.seat(client)));
     });
     this.onMessage('action', (client, action) => {
+      if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.act(this.seat(client), action));
     });
     this.checkEmpty();
   }
 
-  onJoin(client: Client, options: { name?: string; key?: string }) {
+  onJoin(client: Client, options: { name?: string; key?: string; spectator?: boolean }) {
     const key = typeof options?.key === 'string' && options.key ? options.key.slice(0, 100) : randomUUID();
+    if (options?.spectator === true) {
+      const w = this.table.watch(options?.name ?? '', key);
+      if (!w.ok) throw new Error(w.error);
+      this.watchAs(client, w.spectator.id, { name: w.spectator.name, key, spectator: true });
+      return;
+    }
     const r = this.table.join(options?.name ?? '', key);
     if (!r.ok) throw new Error(r.error);
     this.take(client, r.seat.id, { name: r.seat.name, key });
@@ -69,6 +91,13 @@ export class KaretaRoom extends Room {
 
   /** Связь оборвалась без выхода: держим место, SDK сам переподключится. */
   onDrop(client: Client) {
+    const spec = this.specOf.get(client.sessionId);
+    if (spec) {
+      this.table.unwatch(spec, false);
+      this.pushViews();
+      this.allowReconnection(client, RECONNECT_WAIT_MS / 1000);
+      return;
+    }
     if (!this.seatOf.has(client.sessionId)) return; // вкладку заменили или не пустили обратно
     this.release(client);
     this.allowReconnection(client, RECONNECT_WAIT_MS / 1000);
@@ -76,6 +105,16 @@ export class KaretaRoom extends Room {
 
   onReconnect(client: Client) {
     const me = this.who.get(client.sessionId);
+    if (me?.spectator) {
+      const w = this.table.watch(me.name, me.key);
+      if (!w.ok) {
+        this.specOf.delete(client.sessionId);
+        client.leave(CLOSE_REJECTED, w.error);
+        return;
+      }
+      this.watchAs(client, w.spectator.id, me);
+      return;
+    }
     const r = me ? this.table.join(me.name, me.key) : null;
     if (!r || !r.ok) {
       client.leave(CLOSE_REJECTED, r && !r.ok ? r.error : 'Не удалось вернуться за стол');
@@ -91,6 +130,11 @@ export class KaretaRoom extends Room {
   }
 
   onLeave(client: Client) {
+    const spec = this.specOf.get(client.sessionId);
+    if (spec) {
+      this.specOf.delete(client.sessionId);
+      this.table.unwatch(spec, true);
+    }
     this.release(client);
     this.who.delete(client.sessionId);
   }
@@ -111,6 +155,19 @@ export class KaretaRoom extends Room {
     this.clientOfSeat.set(seatId, client.sessionId);
     this.who.set(client.sessionId, me);
     this.checkEmpty();
+    this.pushViews();
+  }
+
+  private watchAs(client: Client, specId: string, me: { name: string; key: string; spectator?: boolean }) {
+    // Тот же зритель в другой вкладке: старую отключаем.
+    for (const [sid, id] of this.specOf) {
+      if (id === specId && sid !== client.sessionId) {
+        this.specOf.delete(sid);
+        this.clients.find((c) => c.sessionId === sid)?.leave(CLOSE_REPLACED, 'Вы открыли этот стол в другой вкладке');
+      }
+    }
+    this.specOf.set(client.sessionId, specId);
+    this.who.set(client.sessionId, me);
     this.pushViews();
   }
 
@@ -137,7 +194,15 @@ export class KaretaRoom extends Room {
   }
 
   private seat(client: Client): string {
+    // Зритель ничего не может делать в партии (решение 9.1).
     return this.seatOf.get(client.sessionId) ?? '';
+  }
+
+  /** Сообщение от зрителя, кроме «сесть за стол», — отказ. */
+  private spectatorBlocked(client: Client): boolean {
+    if (!this.specOf.has(client.sessionId)) return false;
+    client.send('error', 'Зрители только смотрят партию');
+    return true;
   }
 
   private reply(client: Client, error: string | null) {
@@ -149,6 +214,8 @@ export class KaretaRoom extends Room {
     for (const c of this.clients) {
       const seat = this.seatOf.get(c.sessionId);
       if (seat && this.clientOfSeat.get(seat) === c.sessionId) c.send('view', this.table.viewFor(seat));
+      const spec = this.specOf.get(c.sessionId);
+      if (spec && this.table.spectators.some((x) => x.id === spec && x.connected)) c.send('view', this.table.viewFor(spec));
     }
   }
 }

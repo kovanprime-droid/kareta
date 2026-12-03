@@ -168,3 +168,41 @@ describe('сеть: переподключение', () => {
     for (const p of [a, b, c]) p.room.leave();
   });
 });
+
+describe('сеть: зрители (решения 9.1–9.2)', () => {
+  it('зритель входит посреди партии, видит только открытое и не может действовать', async () => {
+    const a = await createTable();
+    const b = await joinTable(a.room.roomId, 'Боря');
+    const c = await joinTable(a.room.roomId, 'Вова');
+    await until(() => a.last()?.seats.length === 3);
+    a.room.send('start', { timersOn: false });
+    await until(() => [a, b, c].every((p) => p.last()?.game));
+    const w = wire(await new Client(URL).joinById(a.room.roomId, { name: 'Дина', key: 'd', spectator: true }));
+    await until(() => !!w.last()?.game);
+    expect(w.last().spectator).toBe(true);
+    expect(w.last().game!.me).toBeNull();
+    await until(() => a.last().spectators.some((x) => x.name === 'Дина'));
+    const json = JSON.stringify(w.views);
+    for (const p of [a, b, c]) for (const card of p.last().game!.me!.hand) expect(json).not.toContain(`"${card.uid}"`);
+    expect(json).not.toContain('"affiliation"');
+    const turn = w.last().game!.turnNumber;
+    w.room.send('action', { type: 'endTurn' });
+    await until(() => w.errors.length > 0);
+    expect(w.errors[0]).toMatch(/Зрители/);
+    expect(a.last().game!.turnNumber).toBe(turn);
+    await w.room.leave();
+    await until(() => a.last().spectators.length === 0);
+    for (const p of [a, b, c]) p.room.leave();
+  });
+
+  it('зритель в лобби садится за стол', async () => {
+    const a = await createTable();
+    const w = wire(await new Client(URL).joinById(a.room.roomId, { name: 'Дина', key: 'd', spectator: true }));
+    await until(() => !!w.last());
+    w.room.send('sit');
+    await until(() => w.last()?.spectator === false && a.last()?.seats.length === 2);
+    expect(a.last().spectators).toHaveLength(0);
+    a.room.leave();
+    w.room.leave();
+  });
+});

@@ -1,4 +1,4 @@
-import { getPlayerView } from '../src/view';
+import { getPlayerView, getSpectatorView } from '../src/view';
 import { GameState } from '../src/types';
 
 export function checkInvariants(s: GameState, deep = true): void {
@@ -38,5 +38,11 @@ export function checkInvariants(s: GameState, deep = true): void {
       if (pubJson.includes('"affiliation":')) throw new Error('Принадлежность в общем журнале');
       for (const pv of v.players) if (pv.affiliation !== undefined || pv.hand !== undefined) throw new Error('Утечка руки/принадлежности');
     }
+    // Зритель (решение 9.1): ни одной карты из рук, ни одной принадлежности, ничего личного.
+    const sv = getSpectatorView(s);
+    const sJson = JSON.stringify(sv);
+    for (const o of s.players) for (const c of o.hand) if (sJson.includes(`"${c.uid}"`)) throw new Error(`Утечка: зритель видит карту ${o.id}`);
+    if (sJson.includes('"affiliation":')) throw new Error('Утечка: зритель видит принадлежность');
+    if (sv.me !== null || sv.privateLog.length || sv.prompt?.private || sv.prompt?.mine) throw new Error('Утечка: у зрителя личные сведения');
   }
 }

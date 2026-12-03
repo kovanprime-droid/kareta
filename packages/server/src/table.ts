@@ -1,6 +1,6 @@
 // Стол: лобби + партия + таймеры. Без сети, чтобы проверять автотестами.
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { DEFAULT_TIMERS, abandonGame, applyAction, applyTimeout, characterIds, createGame, getPlayerView } from '@kareta/engine';
+import { DEFAULT_TIMERS, abandonGame, applyAction, applyTimeout, characterIds, createGame, getPlayerView, getSpectatorView } from '@kareta/engine';
 import type { Action, GameState, PlayerView, Rig, TimerKind } from '@kareta/engine';
 
 export interface Seat {
@@ -12,8 +12,19 @@ export interface Seat {
   characterId?: string;
 }
 
+/** Зритель: смотрит партию, не участвуя (решения 9.1–9.2). */
+export interface Spectator {
+  id: string;
+  name: string;
+  key: string;
+  connected: boolean;
+}
+
 export interface TableView {
   you: string;
+  /** Эта вкладка — зритель. */
+  spectator: boolean;
+  spectators: { id: string; name: string }[];
   phase: 'lobby' | 'game';
   host: string | null;
   seats: { id: string; name: string; connected: boolean; characterId?: string }[];
@@ -52,6 +63,7 @@ function sameKey(a: string, b: string): boolean {
 }
 
 export const MAX_PLAYERS = 8;
+export const MAX_SPECTATORS = 20;
 export const MIN_PLAYERS = 3;
 /** Решение 6.7: сколько игра ждёт решения отключившегося игрока. */
 export const RECONNECT_WAIT_MS = 5 * 60 * 1000;
@@ -61,6 +73,8 @@ export const TIMER_MAX = 600;
 
 export class Table {
   seats: Seat[] = [];
+  spectators: Spectator[] = [];
+  private specSeq = 0;
   host: string | null = null;
   state: GameState | null = null;
   timersOn = true;
@@ -91,12 +105,59 @@ export class Table {
       }
       return { ok: false, error: 'Этот ник уже занят' };
     }
-    if (this.state) return { ok: false, error: 'Партия уже идёт. Войти можно только под ником игрока из партии.' };
+    const watcher = this.spectators.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (watcher && watcher.key !== key) return { ok: false, error: 'Этот ник уже занят зрителем' };
+    if (this.state)
+      return { ok: false, error: 'Партия уже идёт. Войти можно под ником игрока из партии или смотреть как зритель.' };
     if (this.seats.length >= MAX_PLAYERS) return { ok: false, error: 'За столом уже 8 игроков' };
     const seat: Seat = { id: `p${++this.seq}`, name, key, connected: true };
     this.seats.push(seat);
     if (!this.host) this.host = seat.id;
     return { ok: true, seat };
+  }
+
+  /** Вход зрителем по нику (решение 9.2: в любой момент, и в лобби, и во время партии). */
+  watch(rawName: string, key: string): { ok: true; spectator: Spectator } | { ok: false; error: string } {
+    const name = String(rawName ?? '').trim().slice(0, 20);
+    if (!name) return { ok: false, error: 'Введите ник' };
+    if (this.seats.some((s) => s.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: 'Этот ник уже занят игроком' };
+    const same = this.spectators.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (same) {
+      if (same.key === key || !same.connected) {
+        same.key = key;
+        same.connected = true;
+        return { ok: true, spectator: same };
+      }
+      return { ok: false, error: 'Этот ник уже занят зрителем' };
+    }
+    if (this.spectators.filter((x) => x.connected).length >= MAX_SPECTATORS) return { ok: false, error: `Зрителей уже ${MAX_SPECTATORS}` };
+    const spectator: Spectator = { id: `s${++this.specSeq}`, name, key, connected: true };
+    this.spectators.push(spectator);
+    return { ok: true, spectator };
+  }
+
+  isSpectator(id: string): boolean {
+    return this.spectators.some((x) => x.id === id);
+  }
+
+  /** Зритель ушёл: связь оборвалась (ждём возврата) или вышел совсем. */
+  unwatch(id: string, gone: boolean): void {
+    if (gone) this.spectators = this.spectators.filter((x) => x.id !== id);
+    else {
+      const x = this.spectators.find((y) => y.id === id);
+      if (x) x.connected = false;
+    }
+  }
+
+  /** Зритель садится за стол игроком (только в лобби). */
+  sit(id: string): { ok: true; seat: Seat } | { ok: false; error: string } {
+    const x = this.spectators.find((y) => y.id === id);
+    if (!x) return { ok: false, error: 'Вы не зритель' };
+    if (this.state) return { ok: false, error: 'Сесть за стол можно только в лобби' };
+    this.spectators = this.spectators.filter((y) => y !== x);
+    const r = this.join(x.name, x.key);
+    if (!r.ok) this.spectators.push(x);
+    return r;
   }
 
   disconnect(seatId: string): void {
@@ -295,16 +356,19 @@ export class Table {
   }
 
   viewFor(seatId: string): TableView {
-    const inGame = !!this.state && this.state.players.some((p) => p.id === seatId);
+    const spectator = this.isSpectator(seatId);
+    const inGame = !spectator && !!this.state && this.state.players.some((p) => p.id === seatId);
     return {
       you: seatId,
+      spectator,
+      spectators: this.spectators.filter((x) => x.connected).map((x) => ({ id: x.id, name: x.name })),
       phase: this.state ? 'game' : 'lobby',
       host: this.host,
       seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected, characterId: s.characterId })),
       timersOn: this.timersOn,
       timers: { ...this.timers },
       debug: !!this.state && this.debug,
-      game: this.state && inGame ? getPlayerView(this.state, seatId) : null,
+      game: !this.state ? null : inGame ? getPlayerView(this.state, seatId) : spectator ? getSpectatorView(this.state) : null,
       deadline: this.deadline,
       waiting: this.waitDeadline !== null ? { players: this.absent(), deadline: this.waitDeadline } : null,
       serverNow: this.hooks.now(),

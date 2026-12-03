@@ -74,6 +74,6 @@ describe('Подготовка партии (спецификация 2)', () =>
     for (const p of s.players.filter((x) => x.id !== 'p0')) for (const c of p.hand) expect(json, `${c.uid} ${json.slice(json.indexOf(`"${c.uid}"`) - 200, json.indexOf(`"${c.uid}"`) + 20)}`).not.toContain(`"${c.uid}"`);
     expect(v.players.every((p) => p.affiliation === undefined && p.hand === undefined)).toBe(true);
     expect(v.table).toEqual({ hasCard: true, revealed: false, org: null });
-    expect(v.me.hand.length).toBe(2);
+    expect(v.me!.hand.length).toBe(2);
   });
 });

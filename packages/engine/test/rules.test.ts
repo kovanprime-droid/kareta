@@ -20,8 +20,8 @@ describe('Взятка (спецификация 6, решения 3.8)', () => 
   it('переход от игрока к игроку делает её действующей; отдать её нельзя', () => {
     let s = giveBribe();
     expect(s.bribe).toEqual({ briber: P(0), bribed: P(2) });
-    expect(getPlayerView(s, P(2)).me.bribe).toEqual({ role: 'bribed', other: P(0) });
-    expect(getPlayerView(s, P(1)).me.bribe).toBeNull();
+    expect(getPlayerView(s, P(2)).me!.bribe).toEqual({ role: 'bribed', other: P(0) });
+    expect(getPlayerView(s, P(1)).me!.bribe).toBeNull();
     s = act(s, P(1), { type: 'endTurn' });
     reject(s, P(2), { type: 'trade', partner: P(3), uid: uid(s, P(2), 'bribe') }, 'Взятку');
   });

@@ -248,3 +248,70 @@ describe('Настройка таймеров в лобби', () => {
     expect(t.setTimers(t.host!, { turn: 30 })).toMatch(/до начала/);
   });
 });
+
+describe('стол: зрители (решения 9.1–9.2)', () => {
+  it('зритель входит и в лобби, и во время партии, ник не пересекается с игроками', () => {
+    const { t } = table3();
+    expect(t.watch('аня', 'x')).toMatchObject({ ok: false });
+    const w = t.watch('Дина', 'd');
+    expect(w.ok).toBe(true);
+    expect(t.join('Дина', 'other')).toMatchObject({ ok: false });
+    t.start(t.host!, false);
+    const late = t.watch('Егор', 'e');
+    expect(late.ok).toBe(true);
+    expect(t.viewFor(t.seats[0].id).spectators.map((x) => x.name)).toEqual(['Дина', 'Егор']);
+  });
+
+  it('зритель видит только открытое: ни рук, ни принадлежностей, ни личного', () => {
+    const { t } = table3();
+    const w = t.watch('Дина', 'd');
+    if (!w.ok) throw new Error();
+    t.start(t.host!, false);
+    const v = t.viewFor(w.spectator.id);
+    expect(v.spectator).toBe(true);
+    expect(v.game?.spectator).toBe(true);
+    expect(v.game?.me).toBeNull();
+    expect(v.game?.privateLog).toEqual([]);
+    expect(v.game?.prompt?.mine).toBe(false);
+    expect(v.game?.prompt?.private).toBeNull();
+    const json = JSON.stringify(v);
+    for (const p of t.state!.players) for (const c of p.hand) expect(json).not.toContain(`"${c.uid}"`);
+    expect(json).not.toContain('"affiliation"');
+    expect(v.game?.players.map((p) => p.handCount)).toEqual(t.state!.players.map((p) => p.hand.length));
+  });
+
+  it('зритель не может действовать', () => {
+    const { t } = table3();
+    const w = t.watch('Дина', 'd');
+    if (!w.ok) throw new Error();
+    expect(t.start(w.spectator.id, false)).toMatch(/хозяин/);
+    t.start(t.host!, false);
+    const cur = t.state!.currentPlayer;
+    expect(t.act(w.spectator.id, { type: 'endTurn' } as any)).not.toBeNull();
+    expect(t.state!.currentPlayer).toBe(cur);
+  });
+
+  it('зритель садится за стол только в лобби', () => {
+    const { t } = table3();
+    const w = t.watch('Дина', 'd');
+    if (!w.ok) throw new Error();
+    const r = t.sit(w.spectator.id);
+    expect(r.ok).toBe(true);
+    expect(t.seats.map((s) => s.name)).toContain('Дина');
+    expect(t.spectators).toHaveLength(0);
+    t.start(t.host!, false);
+    const e = t.watch('Егор', 'e');
+    if (!e.ok) throw new Error();
+    expect(t.sit(e.spectator.id)).toMatchObject({ ok: false });
+  });
+
+  it('зритель возвращается под тем же ником после обрыва', () => {
+    const { t } = table3();
+    const w = t.watch('Дина', 'd');
+    if (!w.ok) throw new Error();
+    t.unwatch(w.spectator.id, false);
+    expect(t.viewFor(t.seats[0].id).spectators).toHaveLength(0);
+    const again = t.watch('Дина', 'другая-вкладка');
+    expect(again).toMatchObject({ ok: true, spectator: { id: w.spectator.id } });
+  });
+});

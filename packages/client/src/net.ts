@@ -42,6 +42,10 @@ function keyFor(code: string, name: string): string {
   }
   return key;
 }
+/** Вкладка смотрит стол как зритель (чтобы после перезагрузки войти так же). */
+export function savedSpectator(code: string | null): boolean {
+  return !!code && storage('session')?.getItem(`kareta.watch.${code}`) === '1';
+}
 export function savedName(code: string | null): string {
   return (code && storage('session')?.getItem(`kareta.tab.${code}`)) || storage('local')?.getItem('kareta.name') || '';
 }
@@ -52,6 +56,7 @@ function remember(code: string, name: string, key: string) {
 }
 function forgetTab(code: string) {
   storage('session')?.removeItem(`kareta.tab.${code}`);
+  storage('session')?.removeItem(`kareta.watch.${code}`);
 }
 
 function russianError(e: any): string {
@@ -123,15 +128,17 @@ export function useTable() {
     }
   }
 
-  /** Войти за стол из ссылки (или вернуться на своё место). */
-  async function join(name: string) {
+  /** Войти за стол из ссылки (или вернуться на своё место). spectator — смотреть, не участвуя. */
+  async function join(name: string, spectator = false) {
     if (!code) return;
     setStatus('joining');
     setError(null);
     const key = keyFor(code, name);
     try {
-      const r = await new Client(endpoint).joinById(code, { name, key });
+      const r = await new Client(endpoint).joinById(code, spectator ? { name, key, spectator: true } : { name, key });
       attach(r, code, name, key);
+      if (spectator) storage('session')?.setItem(`kareta.watch.${code}`, '1');
+      else storage('session')?.removeItem(`kareta.watch.${code}`);
     } catch (e) {
       setStatus('idle');
       setError(russianError(e));
@@ -141,7 +148,7 @@ export function useTable() {
   useEffect(() => {
     // Перезагрузка вкладки: возвращаемся за стол под тем же ником.
     const name = code ? storage('session')?.getItem(`kareta.tab.${code}`) : null;
-    if (name) join(name);
+    if (name) join(name, savedSpectator(code));
     return () => {
       room.current?.leave();
     };
@@ -155,6 +162,11 @@ export function useTable() {
     }, 4 * 60 * 1000);
     return () => clearInterval(i);
   }, [status]);
+
+  // Зритель сел за стол: после перезагрузки вкладка входит игроком.
+  useEffect(() => {
+    if (code && view && !view.spectator) storage('session')?.removeItem(`kareta.watch.${code}`);
+  }, [code, view?.spectator]);
 
   const send = (type: string, payload?: unknown) => {
     setError(null);
