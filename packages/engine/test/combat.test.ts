@@ -128,6 +128,40 @@ describe('Стычка (спецификация 5)', () => {
     expect(lastLog(s, 'combatResult')).toMatchObject({ winner: P(1) });
   });
 
+  it('решение 8.10: Знаток ядов в окне стычки сразу переводит к окну после подсчёта', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves'] }, { hand: ['net'], prof: 'poison_mixer' }, { hand: ['hammer'], prof: 'doctor' }] });
+    s = attack(s, P(0), P(1));
+    expect((s.prompt!.public as any).window).toBe('combat');
+    s = playProf(s, P(2), { winner: 'def' });
+    // окно Рома пройдено (Рома ни у кого нет) — окно стычки больше не открывается
+    expect((s.prompt!.public as any).window).toBe('afterResult');
+    expect(lastLog(s, 'combatTotals')).toBeTruthy();
+    expect(opts(s, P(3)).map((o) => o.id)).toEqual(['doctor']);
+    expect(opts(s, P(0))).toEqual([]); // Кинжал уже не сыграть
+    s = okAll(s);
+    expect(lastLog(s, 'combatResult')).toMatchObject({ winner: P(1) });
+  });
+
+  it('решение 8.10: Врач после Знатока ядов отменяет последствия', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves'] }, { hand: ['net'], prof: 'poison_mixer' }, { hand: ['hammer'], prof: 'doctor' }] });
+    s = attack(s, P(0), P(1));
+    s = playProf(s, P(2), { winner: 'def' });
+    s = playProf(s, P(3));
+    expect(s.prompt?.kind).toBe('turn');
+    expect(lastLog(s, 'combatResult')).toBeUndefined();
+    expect(lastLog(s, 'winnerChoice')).toBeUndefined();
+  });
+
+  it('решение 8.10: Ром отменил Знатока ядов — окно стычки продолжается', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'rum'] }, { hand: ['gloves'] }, { hand: ['net'], prof: 'poison_mixer' }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(2), { type: 'playProfession', params: { winner: 'def' } });
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'rum') });
+    expect((s.prompt!.public as any).window).toBe('combat');
+    expect(opts(s, P(0)).map((o) => o.id)).toEqual(['dagger']);
+    expect((s.prompt!.public as any).forcedWinner).toBeNull();
+  });
+
   it('Кольцо с ядом: при ничьей побеждает владелец', () => {
     let s = scenario({ players: [{ hand: ['net'] }, { hand: ['poison_ring', 'gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
     s = attack(s, P(0), P(1));

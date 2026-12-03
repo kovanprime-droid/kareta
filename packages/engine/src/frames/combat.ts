@@ -382,6 +382,9 @@ export function applyCombatProfession(s: GameState, pf: Frame, cancelled: boolea
       break;
     case 'poison_mixer':
       f.forced = params.winner === 'att' ? f.att : f.def;
+      // Решение 8.10: победитель назначен — окно стычки закрывается, сразу подсчёт и окно после подсчёта
+      // (Врач, Кольцо с ядом).
+      if (f.step === 'fight') setStep(f, 'result');
       break;
     case 'priest':
       f.priest = pid;
