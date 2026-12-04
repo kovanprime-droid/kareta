@@ -23,6 +23,8 @@ export interface Player {
   id: PlayerId;
   name: string;
   characterId: string;
+  /** Цвет ника в карточке и журнале (случайный при создании партии). */
+  color: string;
   affiliation: Org;
   profession: ProfessionSlot;
   hand: Card[];

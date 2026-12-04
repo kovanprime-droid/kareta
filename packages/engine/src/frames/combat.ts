@@ -531,7 +531,7 @@ export const combatHandler: FrameHandler = {
           const t = totals(s, f);
           const winner = f.forced ?? (t.att > t.def ? f.att : t.def > t.att ? f.def : null);
           f.result = winner ? { winner, loser: winner === f.att ? f.def : f.att } : { tie: true };
-          addLog(s, { type: 'combatResult', winner, ...t });
+          addLog(s, { type: 'combatResult', winner, attacker: f.att, ...t });
           setStep(f, winner ? 'will' : 'tie');
         }
         return;
