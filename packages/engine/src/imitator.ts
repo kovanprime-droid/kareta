@@ -132,7 +132,7 @@ export function imitatorChecks(s: GameState): boolean {
     }
     if (someoneDeducesAllies(s, p.id, t.id)) {
       // Скопирован союзник: обе профессии сразу же меняются.
-      addLog(s, { type: 'imitatorAlly', player: p.id, target: t.id });
+      addLog(s, { type: 'imitatorAlly', player: p.id, target: t.id, profession: slot.id });
       replaceCopy(s, p.id);
       changeProfessionFromDeck(s, t.id);
       return true;

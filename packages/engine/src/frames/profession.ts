@@ -25,7 +25,7 @@ import {
   shuffle,
 } from '../state';
 import { Action, Frame, GameState, Org, PlayerId } from '../types';
-import { finalizeImitate, IMITATOR } from '../imitator';
+import { finalizeImitate, IMITATOR, someoneDeducesAllies } from '../imitator';
 import { applyCombatProfession, cannotHarm, combatParticipants } from './combat';
 import { applyTradeProfession } from './trade';
 import { turnFrame } from './turn';
@@ -66,9 +66,16 @@ function publicParams(id: string, params: Record<string, any>): Record<string, u
 export function startProfession(s: GameState, pid: PlayerId, params: Record<string, any>, ctx?: string): void {
   const id = player(s, pid).profession.id;
   const prevRevealed = player(s, pid).profession.revealed;
+  const imitOf = player(s, pid).profession.imitator?.of;
   finalizeImitate(s, pid); // Подражатель: копия сыграна
   revealProfession(s, pid);
   addLog(s, { type: 'profession', player: pid, profession: id, ...publicParams(id, params) });
+  // Решение 6.5: если уже можно доказать, что скопирован союзник, эффект не срабатывает —
+  // сразу объявление и смена обеих профессий (после снятия кадра).
+  if (imitOf && someoneDeducesAllies(s, pid, imitOf)) {
+    push(s, { t: 'prof', player: pid, id, params, ctx: ctx ?? null, prevRevealed, phase: turnFrame(s).step, step: 'effect', cancelled: true });
+    return;
+  }
   push(s, {
     t: 'prof',
     player: pid,

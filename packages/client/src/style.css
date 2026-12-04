@@ -404,3 +404,7 @@ button { touch-action: manipulation; }
 .imitwrap { display: inline-block; }
 .imitbadge { position: absolute; right: -6px; bottom: -6px; font-size: 16px; line-height: 1; background: #2b2140; border: 1px solid #b197fc; border-radius: 50%; padding: 2px; pointer-events: none; }
 .board.phone .seat .imitbadge { font-size: 10px; right: -4px; bottom: -4px; }
+.imitally { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.imitally-who { text-align: center; font-weight: bold; }
+.imitally-who .avatar { width: 96px; height: 134px; margin: 0 auto 4px; }
+.imitally-note { flex-basis: 100%; text-align: center; }

@@ -704,7 +704,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   );
 }
 
-const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven']);
+const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven', 'imitatorAlly']);
 
 /** Итог стычки, который должны увидеть все: победитель ничего не взял / проигравший отдал Завещание. */
 function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
@@ -725,7 +725,11 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
     <div className="overlay" onClick={() => setShown(null)}>
       <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
         <div className="reveal-title">
-          {e.type === 'willGiven' ? (
+          {e.type === 'imitatorAlly' ? (
+            <>
+              🎭 Подражатель <b>{nm(e.player)}</b> скопировал(а) союзника <b>{nm(e.target)}</b>!
+            </>
+          ) : e.type === 'willGiven' ? (
             <>
               <b>{nm(e.from)}</b> отдаёт Завещание → <b>{nm(e.to)}</b>
             </>
@@ -735,15 +739,34 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
             </>
           )}
         </div>
+        {e.type === 'imitatorAlly' && (
+          <div className="reveal-body imitally">
+            <div className="imitally-who">
+              <AvatarOf g={g} id={e.player} />
+              <div>{nm(e.player)}</div>
+            </div>
+            {e.profession && <GameCard id={e.profession} prof size="lg" />}
+            <div className="imitally-who">
+              <AvatarOf g={g} id={e.target} />
+              <div>{nm(e.target)}</div>
+            </div>
+            <div className="hint imitally-note">Они в одной команде. Оба меняют профессии на новые из колоды.</div>
+          </div>
+        )}
         {e.type === 'willGiven' && (
           <div className="reveal-body">
             <GameCard id="will" size="lg" />
           </div>
         )}
-        <GotItButton key={e.n} onClose={() => setShown(null)} />
+        <GotItButton key={e.n} seconds={e.type === 'imitatorAlly' ? 10 : 3} onClose={() => setShown(null)} />
       </div>
     </div>
   );
+}
+
+function AvatarOf({ g, id }: { g: PlayerView; id: string }) {
+  const pl = g.players.find((p) => p.id === id);
+  return pl ? <Avatar id={pl.characterId} /> : null;
 }
 
 /** После обмена: всем показываем, кто какое обменное свойство сыграл (когда все свойства разыграны). */
