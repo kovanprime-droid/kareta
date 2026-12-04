@@ -45,20 +45,20 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
     case 'diplomatMiss': return `Дипломат не угадал: у ${p(e.player)} нет названного предмета`;
     case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
-    case 'tradeEffect': return `${p(e.player)} сыграл «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''}`;
+    case 'tradeEffect': return `${p(e.player)} сыграл(а) «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''}`;
     case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по часовой стрелке' : 'против часовой стрелки'}`;
     case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}${e.quiet ? ' (Есть чё?)' : ''}`;
     case 'quietFull': return `${p(e.player)}: «Полный бой!»`;
     case 'quietResult': return e.bribe ? 'Есть чё? — полный бой: подкупленный обязан отработать взятку' : e.full ? 'Есть чё? — полный бой' : 'Есть чё? — пусть сами разбираются: все воздержались';
     case 'support': return `${p(e.player)}: ${e.side === 'none' ? 'не участвует' : 'за ' + sideName(e.side)}`;
-    case 'supportRemoved': return `${p(e.player)} снят со стычки`;
+    case 'supportRemoved': return `${p(e.player)} снят(а) со стычки`;
     case 'supportFlipped': return `${p(e.player)} переходит на сторону атакующего`;
     case 'combatItem': return `${p(e.player)} играет «${logCard(e.card)}»${e.target != null && typeof e.target === 'string' ? ` на ${p(e.target)}` : ''}`;
     case 'combatResult': {
       // Счёт: сначала очки победителя.
       const [a, d] = [e.att ?? 0, e.def ?? 0];
       if (!e.winner) return `Ничья (${a}-${d})`;
-      return `Победил ${p(e.winner)} (${e.winner === e.attacker ? `${a}-${d}` : `${d}-${a}`})`;
+      return `Победил(а) ${p(e.winner)} (${e.winner === e.attacker ? `${a}-${d}` : `${d}-${a}`})`;
     }
     case 'tieDraw': return `${p(e.player)} берёт карту из колоды (ничья)`;
     case 'willGiven': return `${p(e.from)} отдаёт Завещание игроку ${p(e.to)}`;
@@ -74,9 +74,9 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'setup': return `Вам раздали: принадлежность ${orgName(e.affiliation)}, профессия «${profName(e.profession)}», багаж: ${e.hand.map(logCard).join(', ')}`;
     case 'drew': return `Вы взяли из колоды: ${logCard(e.card)}`;
     case 'received': return `Вы получили «${logCard(e.card)}» от ${p(e.from)}`;
-    case 'lostCard': return `${p(e.to)} забрал у вас «${logCard(e.card)}»`;
+    case 'lostCard': return `${p(e.to)} забрал(а) у вас «${logCard(e.card)}»`;
     case 'stole': return `Вы украли у ${p(e.from)}: ${logCard(e.card)}`;
-    case 'stolen': return `${p(e.by)} украл у вас «${logCard(e.card)}»`;
+    case 'stolen': return `${p(e.by)} украл(а) у вас «${logCard(e.card)}»`;
     case 'newProfession': return `Ваша новая профессия: ${profName(e.profession)}`;
     case 'newAffiliation': return `Ваша принадлежность теперь: ${orgName(e.affiliation)}`;
     case 'sawAffiliation': return `Вы узнали: ${p(e.player)} — ${orgName(e.affiliation)}`;
@@ -87,7 +87,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'sawTradeCards': return `Карты в обмене: ${e.cards.map(logCard).join(', ')}`;
     case 'sawRevolution': return `Революция, вам отдали: ${e.cards.map((c: E) => `${logCard(c.card)} (от ${p(c.from)})`).join(', ')}`;
     case 'hammerDestroyed': return `Молот уничтожил ваш предмет «${logCard(e.card)}»`;
-    case 'bribed': return `Вас подкупил ${p(e.by)} (Взятка)`;
+    case 'bribed': return `Вас подкупил(а) ${p(e.by)} (Взятка)`;
     case 'bribedOther': return `Вы подкупили ${p(e.who)} (Взятка)`;
     case 'bribePaid': return 'Взятка отработана';
   }

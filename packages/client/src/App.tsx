@@ -995,7 +995,7 @@ function Me({ me: m, nm }: { g: PlayerView; me: NonNullable<PlayerView['me']>; n
       <div className="mestatus">
         {m.isMagister && <span>👑 вы Магистр</span>}
         {m.bribe && (
-          <span>Взятка: {m.bribe.role === 'bribed' ? `вас подкупил ${nm(m.bribe.other)}` : `вы подкупили ${nm(m.bribe.other)}`}</span>
+          <span>Взятка: {m.bribe.role === 'bribed' ? `вас подкупил(а) ${nm(m.bribe.other)}` : `вы подкупили ${nm(m.bribe.other)}`}</span>
         )}
       </div>
       <div className="myhand">
@@ -1174,7 +1174,7 @@ function GameOver({ g, v, nm, send }: { g: PlayerView; v: TableView; nm: (id: st
         ) : (
           'Без победителя'
         )}
-        {r.by && r.reason === 'declared' && <> (объявлял: {nm(r.by)})</>}
+        {r.by && r.reason === 'declared' && <> (объявлял(а): {nm(r.by)})</>}
       </p>
       <table>
         <tbody>
