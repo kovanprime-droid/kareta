@@ -84,8 +84,9 @@ describe('Подражатель (решение 6.5)', () => {
     s.knowledge = { [P(2)]: { [P(0)]: 'A' } };
     s = act(s, P(0), { type: 'imitate', target: P(2) });
     s = okAll(act(s, P(0), { type: 'playProfession', params: { target: P(3), kind: 'hand' } }));
-    // Эффект сыгран, затем объявление.
+    // Решение 6.5: союзник уже известен — копия вскрывается, но эффект не срабатывает.
     expect(lastLog(s, 'profession')).toMatchObject({ player: P(0), profession: 'spy' });
+    expect(s.privateLog[P(0)].some((e) => e.type === 'sawHand')).toBe(false);
     expect(lastLog(s, 'imitatorAlly')).toMatchObject({ player: P(0), target: P(2) });
     expect(pl(s, P(0)).profession).toEqual({ id: 'thief', revealed: false, used: false });
     expect(pl(s, P(2)).profession).toEqual({ id: 'bureaucrat', revealed: false, used: false });
@@ -104,6 +105,7 @@ describe('Подражатель (решение 6.5)', () => {
     s = act(s, P(0), { type: 'imitate', target: P(2) });
     s = okAll(act(s, P(0), { type: 'playProfession', params: { target: P(3), kind: 'hand' } }));
     expect(lastLog(s, 'imitatorAlly')).toMatchObject({ player: P(0), target: P(2) });
+    expect(s.privateLog[P(0)].some((e) => e.type === 'sawHand')).toBe(false);
   });
 
   it('скопировал противника, даже если все всё знают, — копия остаётся', () => {
@@ -125,6 +127,7 @@ describe('Подражатель (решение 6.5)', () => {
     s = act(s, P(0), { type: 'imitate', target: P(2) });
     s = okAll(act(s, P(0), { type: 'playProfession', params: { target: P(3), kind: 'hand' } }));
     expect(lastLog(s, 'imitatorAlly')).toBeUndefined();
+    expect(s.privateLog[P(0)].some((e) => e.type === 'sawHand')).toBe(true); // никто не знал — эффект сработал
     // p3 подсматривает принадлежности (как Шпион или победа в стычке).
     s = structuredClone(s);
     s.knowledge = { [P(3)]: { [P(0)]: 'A', [P(2)]: 'A' } };
