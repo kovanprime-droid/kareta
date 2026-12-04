@@ -35,7 +35,7 @@ export function logText(e: E, nm: (id: string) => string): string {
       return t;
     }
     case 'professionChanged': return `${p(e.player)} меняет профессию`;
-    case 'rum': return `${p(e.player)} играет Ром и отменяет «${profName(e.cancels)}» игрока ${p(e.target)}`;
+    case 'rum': return `🃏 ${p(e.player)} играет Ром и отменяет «${profName(e.cancels)}» игрока ${p(e.target)}`;
     case 'parliamentEnds': return 'Действие Парламентёра закончилось';
     case 'hammer': return `${p(e.player)} уничтожает свой предмет Молотом`;
     case 'emptyHandDraw': return `${p(e.player)} берёт карту из колоды (пустая рука)`;
@@ -45,7 +45,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
     case 'diplomatMiss': return `Дипломат не угадал: у ${p(e.player)} нет названного предмета`;
     case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
-    case 'tradeEffect': return `${p(e.player)} сыграл(а) «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''}`;
+    case 'tradeEffect': return `🃏 ${p(e.player)} сыграл(а) «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''}`;
     case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по часовой стрелке' : 'против часовой стрелки'}`;
     case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}${e.quiet ? ' (Есть чё?)' : ''}`;
     case 'quietFull': return `${p(e.player)}: «Полный бой!»`;
@@ -53,7 +53,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'support': return `${p(e.player)}: ${e.side === 'none' ? 'не участвует' : 'за ' + sideName(e.side)}`;
     case 'supportRemoved': return `${p(e.player)} снят(а) со стычки`;
     case 'supportFlipped': return `${p(e.player)} переходит на сторону атакующего`;
-    case 'combatItem': return `${p(e.player)} играет «${logCard(e.card)}»${e.target != null && typeof e.target === 'string' ? ` на ${p(e.target)}` : ''}`;
+    case 'combatItem': return `🃏 ${p(e.player)} играет «${logCard(e.card)}»${e.target != null && typeof e.target === 'string' ? ` на ${p(e.target)}` : ''}`;
     case 'combatResult': {
       // Счёт: сначала очки победителя.
       const [a, d] = [e.att ?? 0, e.def ?? 0];
