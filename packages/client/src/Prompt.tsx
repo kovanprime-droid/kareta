@@ -574,7 +574,9 @@ function PlayPanel({ g, nm, act, options }: Ctx & { options: Any[] }) {
   const [sel, setSel] = useState<number | null>(null);
   const opts = [...options.filter((o) => o.kind === 'profession'), ...options.filter((o) => o.kind !== 'profession')];
   const vane = g.me!.hand.find((c) => c.id === 'weather_vane');
-  const vaneIdle = vane && !opts.some((o) => o.uid === vane.uid);
+  // Неактивный Флюгер показываем только в окне розыгрыша стычки, не в окне после подсчёта.
+  const fightWindow = (g.prompt?.public as Any)?.window === 'combat';
+  const vaneIdle = fightWindow && vane && !opts.some((o) => o.uid === vane.uid);
   if (!opts.length && !vaneIdle) return null;
   const o = sel !== null ? opts[sel] : null;
   const play = (o: Any, params: Any = {}) => {

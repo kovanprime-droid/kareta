@@ -411,11 +411,9 @@ describe('«Есть чё? (Атака)» (решение 8.15)', () => {
     s.config.esChe = true;
     return s;
   };
-  const start = (s: any) => {
-    s = act(s, P(0), { type: 'attack', target: P(1), quiet: true });
-    if (s.prompt?.kind === 'defenderPriest') s = act(s, P(1), { type: 'ok' });
-    return s;
-  };
+  // Решение 8.15 (уточнение): сначала опрос «Есть чё?», потом вопрос защищающемуся про Священника.
+  const start = (s: any) => act(s, P(0), { type: 'attack', target: P(1), quiet: true });
+  const afterPriest = (s: any) => (s.prompt?.kind === 'defenderPriest' ? act(s, P(1), { type: 'ok' }) : s);
 
   it('выключено в лобби — действие запрещено', () => {
     const s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
@@ -429,6 +427,8 @@ describe('«Есть чё? (Атака)» (решение 8.15)', () => {
     s = act(s, P(2), { type: 'choose', value: 'ok' });
     s = act(s, P(3), { type: 'choose', value: 'ok' });
     expect(lastLog(s, 'quietResult')).toMatchObject({ full: false });
+    expect(s.prompt?.kind).toBe('defenderPriest'); // потом — Священник защищающегося
+    s = afterPriest(s);
     expect(s.prompt?.kind).not.toBe('support');
     expect(lastLog(s, 'support')).toBeUndefined();
   });
@@ -437,6 +437,7 @@ describe('«Есть чё? (Атака)» (решение 8.15)', () => {
     let s = start(mk());
     s = act(s, P(3), { type: 'choose', value: 'full' });
     expect(lastLog(s, 'quietResult')).toMatchObject({ full: true });
+    s = afterPriest(s);
     expect(s.prompt?.kind).toBe('support');
   });
 
@@ -451,6 +452,7 @@ describe('«Есть чё? (Атака)» (решение 8.15)', () => {
     s.bribe = { briber: P(0), bribed: P(2) } as any;
     s = start(s);
     expect(lastLog(s, 'quietResult')).toMatchObject({ full: true, bribe: true });
+    s = afterPriest(s);
     expect(s.prompt?.kind).toBe('support');
   });
 
