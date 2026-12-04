@@ -123,11 +123,13 @@ export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string
                 <button
                   key={s}
                   className={'big' + (s === 'none' ? ' back' : '')}
-                  data-hotkey={s === 'att' ? 'KeyA' : s === 'def' ? 'KeyD' : undefined}
+                  data-hotkey={s === 'att' ? 'KeyA' : s === 'def' ? 'KeyD' : 'Space'}
                   onClick={() => ctx.act({ type: 'support', side: s })}
                 >
                   {s === 'none' ? (
-                    'Не участвую'
+                    <>
+                      Не участвую <span className="hk">(Пробел)</span>
+                    </>
                   ) : (
                     <>
                       {`${s === 'att' ? '⚔' : '🛡'} За ${who ? nm(who) : sideName(s)} `}
