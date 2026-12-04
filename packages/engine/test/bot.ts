@@ -22,6 +22,9 @@ export function randomAction(s: GameState, pid: PlayerId, r: () => number): Acti
   const me = s.players.find((x) => x.id === pid)!;
   const others = s.players.filter((x) => x.id !== pid).map((x) => x.id);
   const anyCard = () => (me.hand.length ? pickOf(r, me.hand).uid : 'none');
+  // Подражатель: иногда копирует доступную профессию.
+  if (Array.isArray(priv.imitate) && priv.imitate.length && r() < 0.3) return { type: 'imitate', target: pickOf(r, priv.imitate) };
+  if (me.profession.imitator?.pending && r() < 0.2) return { type: 'imitateCancel' };
   switch (p.kind) {
     case 'turn': {
       const roll = r();

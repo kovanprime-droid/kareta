@@ -70,6 +70,7 @@
 | Стратег | `strategist.jpg` |
 | Философ | `philosopher.jpg` |
 | Шпион | `spy.jpg` |
+| Подражатель | `imitator.jpg` |
 
 ## Рубашки
 

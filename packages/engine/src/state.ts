@@ -179,7 +179,10 @@ export function canChangeProfession(s: GameState, pid: PlayerId): boolean {
 /** Убрать профессию игрока под низ колоды (использованный Философ уходит из игры). */
 function discardProfession(s: GameState, pid: PlayerId): void {
   const p = player(s, pid);
-  if (p.profession.id === 'philosopher' && p.profession.used) {
+  if (p.profession.imitator) {
+    // Копия — это карта Подражателя: в колоду уходит она.
+    s.professionDeck.push('imitator');
+  } else if (p.profession.id === 'philosopher' && p.profession.used) {
     s.removedProfessions.push('philosopher');
   } else {
     s.professionDeck.push(p.profession.id);
@@ -200,7 +203,11 @@ export function swapProfessions(s: GameState, a: PlayerId, b: PlayerId): void {
   const pa = player(s, a);
   const pb = player(s, b);
   const reset = (x: Player['profession']) =>
-    x.id === 'philosopher' && x.used ? { ...x } : { id: x.id, revealed: false, used: false };
+    x.imitator
+      ? { id: 'imitator', revealed: false, used: false } // закрытый Подражатель снова становится самим собой
+      : x.id === 'philosopher' && x.used
+        ? { ...x }
+        : { id: x.id, revealed: false, used: false };
   const na = reset(pb.profession);
   const nb = reset(pa.profession);
   pa.profession = na;
@@ -251,6 +258,20 @@ export function addLog(s: GameState, e: Omit<LogEntryInput, 'n' | 'turn'>): void
 }
 export function addPrivate(s: GameState, pid: PlayerId, e: Omit<LogEntryInput, 'n' | 'turn'>): void {
   (s.privateLog[pid] ??= []).push({ n: ++s.logSeq, turn: s.turnNumber, ...e } as any);
+  // Подражатель (решение 6.5): запоминаем, кто чью принадлежность видел.
+  if ((e.type === 'sawAffiliation' || e.type === 'sawInfo') && typeof e.player === 'string' && e.affiliation) {
+    learn(s, pid, e.player, e.affiliation as Org);
+  }
+}
+
+// ---------- Знания о принадлежностях (Подражатель) ----------
+
+export function learn(s: GameState, who: PlayerId, about: string, org: Org): void {
+  if (who === about) return;
+  ((s.knowledge ??= {})[who] ??= {})[about] = org;
+}
+export function forget(s: GameState, who: PlayerId, about: string): void {
+  if (s.knowledge?.[who]) delete s.knowledge[who][about];
 }
 type LogEntryInput = { type: string; [k: string]: unknown };
 

@@ -22,6 +22,7 @@ import { startProfession, validateOwnTurnProfession } from './profession';
 import { startTrade, validateTrade } from './trade';
 import { startCombat, attackBlockedReason } from './combat';
 import { declareVictory } from '../victory';
+import { copyCandidates, imitatorReady } from '../imitator';
 
 type MainAction = 'pass' | 'trade' | 'attack' | 'declare' | 'hammer';
 
@@ -70,6 +71,12 @@ function canOwnProfession(s: GameState, f: Frame): boolean {
   if (f.step !== 'start' && f.step !== 'end') return false;
   const p = player(s, f.player);
   return OWN_TURN_PROFESSIONS.has(p.profession.id) && professionAvailable(s, p.id, p.profession.id);
+}
+
+/** Подражатель может скопировать открытую профессию «своего хода» — ход не заканчивается сам. */
+function canImitateOwnTurn(s: GameState, f: Frame): boolean {
+  if (f.step !== 'start' && f.step !== 'end') return false;
+  return imitatorReady(s, f.player) && copyCandidates(s, f.player).some((o) => OWN_TURN_PROFESSIONS.has(player(s, o).profession.id));
 }
 
 function beginTurn(s: GameState, f: Frame): void {
@@ -121,7 +128,7 @@ export const turnHandler: FrameHandler = {
     if (f.step === 'begin') beginTurn(s, f);
     const pid = f.player as PlayerId;
     // Решение 8.2: если делать нечего (ни действия, ни Магистра, ни своей профессии), ход заканчивается сам.
-    if (availableMain(s, f).length === 0 && !canMagister(s, f) && !canOwnProfession(s, f)) {
+    if (availableMain(s, f).length === 0 && !canMagister(s, f) && !canOwnProfession(s, f) && !canImitateOwnTurn(s, f)) {
       endTurn(s, f);
       return;
     }

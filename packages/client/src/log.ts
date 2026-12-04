@@ -35,6 +35,9 @@ export function logText(e: E, nm: (id: string) => string): string {
       return t;
     }
     case 'professionChanged': return `${p(e.player)} меняет профессию`;
+    case 'imitated': return `🎭 ${p(e.player)} — Подражатель: копирует «${profName(e.profession)}» у ${p(e.target)}`;
+    case 'imitatorAlly': return `🎭 Подражатель ${p(e.player)} скопировал(а) союзника ${p(e.target)}! Оба меняют профессии`;
+    case 'imitatorLost': return `🎭 Оригинал у ${p(e.target)} закрылся — Подражатель ${p(e.player)} меняет профессию`;
     case 'rum': return `🃏 ${p(e.player)} играет Ром и отменяет «${profName(e.cancels)}» у ${p(e.target)}`;
     case 'parliamentEnds': return 'Действие Парламентёра закончилось';
     case 'hammer': return `${p(e.player)} уничтожает свой предмет Молотом`;

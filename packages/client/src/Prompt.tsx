@@ -2,7 +2,7 @@ import { sortByHand, useHandOrder } from './handOrder';
 // Панель решения: что сейчас нужно сделать этому игроку.
 import { useEffect, useState } from 'react';
 import type { PlayerView } from '@kareta/engine';
-import { ALL_LUGGAGE, cardName, profName, sideName } from './names';
+import { ALL_LUGGAGE, cardName, profName, profText, sideName } from './names';
 import { CardLabel, CardSelect, ConfirmButton, GameCard, PlayerButtons, PlayerSelect, ProfLabel } from './ui';
 
 type Send = (type: string, payload?: unknown) => void;
@@ -80,6 +80,46 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
 }
 
 export function PromptControls({ g, nm, send }: { g: PlayerView; nm: (id: string) => string; send: Send }) {
+  return (
+    <>
+      <ImitateBar g={g} nm={nm} act={(a) => send('action', a)} />
+      <PromptInner g={g} nm={nm} send={send} />
+    </>
+  );
+}
+
+/** Подражатель (решение 6.5): скопировать открытую профессию, которую можно сыграть прямо сейчас. */
+function ImitateBar({ g, nm, act }: Ctx) {
+  const priv = (g.prompt?.private ?? {}) as Any;
+  const prof = g.me?.profession;
+  if (prof?.imitator?.pending) {
+    return (
+      <div className="imitatebar">
+        🎭 Подражатель копирует «{profName(prof.id)}» у {nm(prof.imitator.of)}. Сыграйте её сейчас — иначе копия не состоится.{' '}
+        <button className="back" onClick={() => act({ type: 'imitateCancel' })}>
+          Отменить копирование
+        </button>
+      </div>
+    );
+  }
+  const list: string[] = priv.imitate ?? [];
+  if (!list.length) return null;
+  return (
+    <div className="imitatebar">
+      🎭 Подражатель: скопировать{' '}
+      {list.map((pid) => {
+        const id = g.players.find((x) => x.id === pid)?.profession ?? '';
+        return (
+          <button key={pid} title={profText(id)} onClick={() => act({ type: 'imitate', target: pid })}>
+            «{profName(id)}» ({nm(pid)})
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PromptInner({ g, nm, send }: { g: PlayerView; nm: (id: string) => string; send: Send }) {
   const p = g.prompt!;
   const ctx: Ctx = { g, nm, act: (a) => send('action', a) };
   const priv = (p.private ?? {}) as Any;
