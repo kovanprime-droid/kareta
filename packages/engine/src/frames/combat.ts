@@ -57,7 +57,7 @@ export function startCombat(s: GameState, att: PlayerId, def: PlayerId, quiet = 
     t: 'combat',
     att,
     def,
-    step: 'defPriest',
+    step: quiet ? 'quiet' : 'defPriest',
     queue: playersAfter(s, def).filter((p) => p !== att && p !== def),
     supporters: [] as { p: PlayerId; side: Side }[],
     removed: [] as PlayerId[],
@@ -474,14 +474,14 @@ export const combatHandler: FrameHandler = {
         // Решение 8.15: «Есть чё?» — остальные решают, пусть ли сами разбираются.
         const waiting = f.queue.filter((p: PlayerId) => !f.oks.includes(p));
         if (f.duel || !f.queue.length) {
-          setStep(f, 'support');
+          setStep(f, 'defPriest');
           return;
         }
         // Подкупленный среди поддержки обязан сразу отработать взятку — вопрос не задаётся, бой обычный.
         const bribed = !!s.bribe && f.queue.includes(s.bribe.bribed) && isMain(f, s.bribe.briber);
         if (bribed) {
           addLog(s, { type: 'quietResult', full: true, bribe: true });
-          setStep(f, 'support');
+          setStep(f, 'defPriest');
           return;
         }
         if (waiting.length && !f.quietFull) {
@@ -491,7 +491,7 @@ export const combatHandler: FrameHandler = {
         const full = !!f.quietFull;
         addLog(s, { type: 'quietResult', full });
         if (!full) f.queue = [];
-        setStep(f, 'support');
+        setStep(f, 'defPriest');
         return;
       }
       case 'support': {
@@ -598,7 +598,7 @@ export const combatHandler: FrameHandler = {
   input(s, f, pid, a: Action) {
     switch (f.step) {
       case 'defPriest': {
-        f.step = f.quiet ? 'quiet' : 'support';
+        f.step = 'support';
         delete f.tid;
         if (a.type === 'ok') return;
         check(a.type === 'playProfession', 'Нажмите «Ок» или сыграйте Священника');
