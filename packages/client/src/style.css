@@ -120,6 +120,12 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .gcard.back.prof { background: repeating-linear-gradient(45deg, #2c4f7c 0 6px, #223f63 6px 12px); }
 .deck .gcard.back { width: 48px; height: 66px; }
 .deck .gcard.sm.cat-victory { width: 48px; height: 66px; }
+/* Компьютер: колоды крупнее, число карт хорошо видно */
+.board:not(.phone) .decks { gap: 28px; }
+.board:not(.phone) .deck { font-size: 15px; gap: 4px; color: var(--ink); }
+.board:not(.phone) .deck .gcard.back, .board:not(.phone) .deck .gcard.sm.cat-victory { width: 76px; height: 106px; }
+.board:not(.phone) .deckcount { font-size: 22px; color: var(--gold); }
+.board:not(.phone) .turnarrow { font-size: 30px; }
 
 /* ---------- Стычка ---------- */
 .combat { width: 100%; max-width: 620px; background: rgba(60, 20, 16, .55); border: 1px solid var(--red); border-radius: 10px; padding: 6px 10px; }
