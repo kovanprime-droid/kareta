@@ -35,12 +35,12 @@ export function logText(e: E, nm: (id: string) => string): string {
       return t;
     }
     case 'professionChanged': return `${p(e.player)} меняет профессию`;
-    case 'rum': return `🃏 ${p(e.player)} играет Ром и отменяет «${profName(e.cancels)}» игрока ${p(e.target)}`;
+    case 'rum': return `🃏 ${p(e.player)} играет Ром и отменяет «${profName(e.cancels)}» у ${p(e.target)}`;
     case 'parliamentEnds': return 'Действие Парламентёра закончилось';
     case 'hammer': return `${p(e.player)} уничтожает свой предмет Молотом`;
     case 'emptyHandDraw': return `${p(e.player)} берёт карту из колоды (пустая рука)`;
-    case 'handLimitGive': return `${p(e.from)} отдаёт лишнюю карту игроку ${p(e.to)}`;
-    case 'tradeOffer': return `${p(e.from)} предлагает обмен игроку ${p(e.to)}`;
+    case 'handLimitGive': return `${p(e.from)} отдаёт лишнюю карту → ${p(e.to)}`;
+    case 'tradeOffer': return `${p(e.from)} предлагает обмен → ${p(e.to)}`;
     case 'tradeAccepted': return `${p(e.to)} принимает обмен${e.forced ? ' (Дипломат угадал предмет)' : ''}`;
     case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
     case 'diplomatMiss': return `Дипломат не угадал: у ${p(e.player)} нет названного предмета`;
@@ -61,11 +61,11 @@ export function logText(e: E, nm: (id: string) => string): string {
       return `Победил(а) ${p(e.winner)} (${e.winner === e.attacker ? `${a}-${d}` : `${d}-${a}`})`;
     }
     case 'tieDraw': return `${p(e.player)} берёт карту из колоды (ничья)`;
-    case 'willGiven': return `${p(e.from)} отдаёт Завещание игроку ${p(e.to)}`;
+    case 'willGiven': return `${p(e.from)} отдаёт Завещание → ${p(e.to)}`;
     case 'winnerChoice': return `${p(e.player)} выбирает информацию`;
     case 'winnerTookNothing': return `${p(e.player)} ничего не берёт у ${p(e.from)}`;
     case 'winnerTook': return `${p(e.player)} забирает предмет у ${p(e.from)}`;
-    case 'winnerGaveBack': return `${p(e.player)} отдаёт свой предмет игроку ${p(e.to)}`;
+    case 'winnerGaveBack': return `${p(e.player)} отдаёт свой предмет → ${p(e.to)}`;
     case 'priestPaid': return `${p(e.from)} отдаёт предмет Священнику ${p(e.to)}`;
     case 'declare': return `${p(e.player)} объявляет победу! Союзники: ${e.allies.map(p).join(', ') || 'нет'}; предметы у: ${e.items.map(p).join(', ')}`;
     case 'gameOver': if (e.winner && e.by && e.reason !== 'declared') return `ПАРТИЯ ОКОНЧЕНА. ${p(e.by)} совершил(а) ошибку. Побеждает ${orgName(e.winner)} (${REASONS[e.reason] ?? e.reason})`;

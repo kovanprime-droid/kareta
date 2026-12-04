@@ -39,7 +39,7 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
     case 'defenderPriest':
       return `${nm(pub.defender)} решает, как встретить атаку`;
     case 'quietPoll':
-      return `Есть чё? ${nm(pub.attacker)} против ${nm(pub.defender)}: пусть сами разбираются?`;
+      return `Есть чё? ${nm(pub.attacker)} атакует ${nm(pub.defender)}`;
     case 'support':
       return `${nm(pub.player)} выбирает, кого поддержать`;
     case 'priestGive':
