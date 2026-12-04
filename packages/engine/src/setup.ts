@@ -50,6 +50,8 @@ export function characterIds(): string[] {
   return Array.from({ length: CHARACTER_COUNT }, (_, i) => `char_${i + 1}`);
 }
 
+export const NICK_COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];
+
 export function createGame(opts: NewGameOptions): GameState {
   const n = opts.players.length;
   if (n < 3 || n > 8) throw new Error('Игроков должно быть от 3 до 8');
@@ -91,6 +93,8 @@ export function createGame(opts: NewGameOptions): GameState {
   // 2. Персонажи: выбранные в лобби, остальным — случайные свободные.
   const taken = new Set(seats.map((p) => p.characterId).filter(Boolean));
   const free = shuffle(s, characterIds().filter((c) => !taken.has(c)));
+  // Цвета ников: яркие, хорошо читаются на тёмном фоне, ни одного чёрного.
+  const colors = shuffle(s, [...NICK_COLORS]);
 
   // 3. Профессии (Подражатель исключён, решение 6.5 — его нет в cards.json).
   const rig = opts.rig;
@@ -130,6 +134,7 @@ export function createGame(opts: NewGameOptions): GameState {
       id: sp.id,
       name: sp.name,
       characterId: sp.characterId ?? free.pop()!,
+      color: colors.pop()!,
       affiliation: rp(sp.id).affiliation ?? affs.pop()!,
       profession: { id: rp(sp.id).profession ?? profs.pop()!, revealed: false, used: false },
       hand: [],

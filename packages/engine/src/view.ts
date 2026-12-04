@@ -26,6 +26,7 @@ export interface PlayerView {
     id: PlayerId;
     name: string;
     characterId: string;
+    color: string;
     handCount: number;
     profession: string | null;
     professionRevealed: boolean;
@@ -94,6 +95,7 @@ function buildView(s: GameState, pid: PlayerId | null): PlayerView {
       id: p.id,
       name: p.name,
       characterId: p.characterId,
+      color: p.color,
       handCount: p.hand.length,
       profession: p.profession.revealed || over ? p.profession.id : null,
       professionRevealed: p.profession.revealed,

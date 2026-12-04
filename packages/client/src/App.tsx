@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DEFAULT_TIMERS, characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, savedSpectator, tableLink, useTable, TableView } from './net';
@@ -7,7 +7,7 @@ import { setHandOrder, useHandOrder } from './handOrder';
 import { Avatar, CardBack, CardPreview, GameCard, GotItButton, LONG_PRESS_MS, PHONE_QUERY, affCard, showPreview, useMedia } from './ui';
 import { artUrl } from './art';
 import { PromptControls, describePrompt } from './Prompt';
-import { logText } from './log';
+import { logHidden, logText } from './log';
 import { play, useMuted } from './sound';
 import { RulesButton } from './Rules';
 import { DebugBadge, DebugPanel } from './Debug';
@@ -820,7 +820,7 @@ function Seat({
       <div className="seatbody">
         <div className="seatname">
           {current && '▶ '}
-          {pl.name}
+          <span style={pl.color ? { color: pl.color } : undefined}>{pl.name}</span>
           {me && ' (вы)'}
           {pl.isMagister && ' 👑'}
           {waiting && <span title="Ждём решения"> ⏳</span>}
@@ -1119,6 +1119,19 @@ function Combat({ g, nm, angle }: { g: PlayerView; nm: (id: string) => string; a
   );
 }
 
+/** Ники в журнале — цветом игрока. В тексте имена помечены как \u0001id\u0002. */
+function colorNames(text: string, g: PlayerView, nm: (id: string) => string): React.ReactNode[] {
+  return text.split(/\u0001(.*?)\u0002/).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const color = g.players.find((p) => p.id === part)?.color;
+    return (
+      <b key={i} className="nick" style={color ? { color } : undefined}>
+        {nm(part)}
+      </b>
+    );
+  });
+}
+
 function Log({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   const all = [
     ...g.log.map((e) => ({ e, mine: false })),
@@ -1129,11 +1142,13 @@ function Log({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
       <h3>Журнал</h3>
       <div className="hint">Жёлтым — то, что видите только вы.</div>
       <ul>
-        {all.map(({ e, mine }) => (
-          <li key={e.n} className={mine ? 'private' : ''}>
-            {logText(e, nm)}
-          </li>
-        ))}
+        {all
+          .filter(({ e }) => !logHidden(e))
+          .map(({ e, mine }) => (
+            <li key={e.n} className={mine ? 'private' : ''}>
+              {colorNames(logText(e, (id) => `\u0001${id}\u0002`), g, nm)}
+            </li>
+          ))}
       </ul>
     </div>
   );
