@@ -726,7 +726,7 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
         <div className="reveal-title">
           {e.type === 'willGiven' ? (
             <>
-              <b>{nm(e.from)}</b> отдаёт Завещание игроку <b>{nm(e.to)}</b>
+              <b>{nm(e.from)}</b> отдаёт Завещание → <b>{nm(e.to)}</b>
             </>
           ) : (
             <>
