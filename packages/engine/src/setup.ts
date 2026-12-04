@@ -96,7 +96,7 @@ export function createGame(opts: NewGameOptions): GameState {
   // Цвета ников: яркие, хорошо читаются на тёмном фоне, ни одного чёрного.
   const colors = shuffle(s, [...NICK_COLORS]);
 
-  // 3. Профессии (Подражатель исключён, решение 6.5 — его нет в cards.json).
+  // 3. Профессии (25 карт, включая Подражателя — решение 6.5).
   const rig = opts.rig;
   const rp = (id: PlayerId): RigPlayer => rig?.players?.[id] ?? {};
   if (rig?.players) {

@@ -254,6 +254,15 @@
       "text": "Только раз за игру в свой ход вы можете без боя посмотреть у другого персонажа его принадлежность или багаж.",
       "text_en": "Once per game, on your turn, you may look at another player's association or objects without a struggle.",
       "comment": "Применение профессии не тратит хода, то есть после применения у вас есть право сделать ход, или сначала сделать ход, а затем применить профессию."
+    },
+    {
+      "id": "imitator",
+      "name": "Подражатель",
+      "timing": "any",
+      "oncePerGame": true,
+      "text": "Вы можете скопировать открытую профессию противника. Если оригинал профессии закрывается, Подражатель возвращается в колоду. Если скопирована профессия союзника, обе профессии сразу же возвращаются в колоду.",
+      "text_en": "Once per game, at any moment, you may copy the face-up occupation of your enemy. If the original occupation is face-down or returned to the deck, change the Imitator to a new occupation. If you copied your ally's occupation, both of you change your occupations to new ones.",
+      "comment": "- Это свойство можно использовать в любой момент игры. Скопировав профессию, Подражатель не может изменить своё решение. \n- Подражатель имеет силу пока вы или любой другой игрок не смогут подтвердить, что вы скопировали профессию союзника.\n- Свойство Подражателя можно использовать, чтобы сменить профессию своему союзнику.\n- Нельзя с помощью Подражателя использовать двух Знактоков яда в одном бою. Эффект первого сыгранного Знатока завершает бой, и никакие другие предметы или профессии (кроме Врача) не могу больше играться."
     }
   ],
   "luggage": [
@@ -607,8 +616,5 @@
       "text_en": "You may remove any object you own from the game face-down and the Hammer face-up. You may not perform any standard actions this turn.",
       "comment": "Предмет, разрушенный Молотом и сам Молот навсегда выходят из партии. \nВы не должны сообщать, какой предмет уничтожили. Положите его на стол лицом вниз, а сверху - Молот лицом вверх"
     }
-  ],
-  "excludedForNow": [
-    "Подражатель (решение 6.5)"
   ]
 }

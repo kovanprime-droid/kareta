@@ -17,6 +17,11 @@ export interface ProfessionSlot {
   revealed: boolean;
   /** Для профессий «раз за игру»: уже применена. */
   used: boolean;
+  /**
+   * Подражатель, скопировавший профессию id у игрока of (решение 6.5).
+   * pending — копия только выбрана и ещё не сыграна: если её не сыграть сразу, слот снова становится Подражателем.
+   */
+  imitator?: { of: PlayerId; pending?: boolean };
 }
 
 export interface Player {
@@ -103,6 +108,11 @@ export interface GameState {
   compassLock: { player: PlayerId; turnNumber: number } | null;
   /** Парламентёр: атаки запрещены до начала/конца следующего хода игрока. */
   parliament: { by: PlayerId; until: 'start' | 'end'; turnNumber: number } | null;
+  /**
+   * Что каждый игрок достоверно знает о чужих принадлежностях (для Подражателя, решение 6.5).
+   * knowledge[кто][о ком] = принадлежность; '#table' — карта на столе.
+   */
+  knowledge?: Record<PlayerId, Record<string, Org>>;
   stack: Frame[];
   prompt: Prompt | null;
   log: LogEntry[];
@@ -142,7 +152,10 @@ export type Action =
   | { type: 'refuse' }
   | { type: 'respond'; uids: string[] }
   | { type: 'support'; side: Side | 'none' }
-  | { type: 'choose'; value: any };
+  | { type: 'choose'; value: any }
+  /** Подражатель: скопировать открытую профессию игрока target и сразу её сыграть. */
+  | { type: 'imitate'; target: PlayerId }
+  | { type: 'imitateCancel' };
 
 export class EngineError extends Error {
   constructor(message: string) {

@@ -22,7 +22,7 @@ describe('Подготовка партии (спецификация 2)', () =>
     const dealt = s.players.flatMap((p) => p.hand.map((c) => c.id));
     expect(dealt).toContain('bag_a');
     expect(dealt).toContain('bag_b');
-    expect(s.professionDeck.length).toBe(24 - n);
+    expect(s.professionDeck.length).toBe(25 - n);
     const total = s.players.reduce((a, p) => a + p.hand.length, 0) + s.deck.length + s.removedCards.length;
     expect(total).toBe(36);
     // Принадлежностей поровну.

@@ -18,7 +18,7 @@ export interface PlayerView {
   me: {
     hand: { uid: string; id: string }[];
     affiliation: string;
-    profession: { id: string; revealed: boolean; used: boolean };
+    profession: { id: string; revealed: boolean; used: boolean; imitator?: { of: PlayerId; pending?: boolean } };
     isMagister: boolean;
     bribe: { role: 'briber' | 'bribed'; other: PlayerId } | null;
   } | null;
@@ -30,6 +30,8 @@ export interface PlayerView {
     handCount: number;
     profession: string | null;
     professionRevealed: boolean;
+    /** Открытая профессия — копия Подражателя, скопированная у этого игрока. */
+    imitatorOf?: PlayerId;
     isMagister: boolean;
     /** Только после конца партии. */
     affiliation?: string;
@@ -99,6 +101,7 @@ function buildView(s: GameState, pid: PlayerId | null): PlayerView {
       handCount: p.hand.length,
       profession: p.profession.revealed || over ? p.profession.id : null,
       professionRevealed: p.profession.revealed,
+      ...(p.profession.imitator && !p.profession.imitator.pending && (p.profession.revealed || over) ? { imitatorOf: p.profession.imitator.of } : {}),
       isMagister: s.magister === p.id,
       ...(over ? { affiliation: p.affiliation, hand: p.hand.map((c) => c.id) } : {}),
     })),

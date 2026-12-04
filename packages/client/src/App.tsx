@@ -407,6 +407,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
         waiting={!!p && p.players.includes(pl.id) && g.status === 'playing'}
         offline={conn.get(pl.id) === false}
         role={role(pl.id)}
+        nm={nm}
         compact={phone}
         style={{ left: `${50 + 50 * Math.cos(a)}%`, top: `${50 + 50 * Math.sin(a)}%` }}
       />
@@ -799,7 +800,9 @@ function Seat({
   role,
   style,
   compact,
+  nm,
 }: {
+  nm: (id: string) => string;
   pl: PlayerView['players'][number];
   me: boolean;
   current: boolean;
@@ -816,6 +819,11 @@ function Seat({
       {!me && (
         <div className="seatprof" title={pl.profession ? undefined : 'Профессия скрыта'}>
           {pl.profession ? <GameCard id={pl.profession} prof size="sm" /> : <CardBack kind="profession" />}
+          {pl.imitatorOf && (
+            <span className="imitbadge" title={`Подражатель: копия профессии игрока ${nm(pl.imitatorOf)}`}>
+              🎭
+            </span>
+          )}
         </div>
       )}
       <div className="seatbody">
@@ -835,7 +843,11 @@ function Seat({
           </div>
         )}
         <div className="seatinfo">
-          {me && pl.profession && <span className="profbadge" title={profText(pl.profession)}>⚜ {profName(pl.profession)}</span>}
+          {me && pl.profession && (
+            <span className="profbadge" title={profText(pl.profession)}>
+              {pl.imitatorOf ? '🎭' : '⚜'} {profName(pl.profession)}
+            </span>
+          )}
         </div>
         {role && <div className="role">{role}</div>}
         {offline && <div className="off">отключён</div>}
@@ -1009,8 +1021,16 @@ function Me({ me: m, nm }: { g: PlayerView; me: NonNullable<PlayerView['me']>; n
           <div className="hint">принадлежность</div>
         </div>
         <div className="myprof">
-          <GameCard id={m.profession.id} prof dim={m.profession.used} />
+          <div className="imitwrap">
+            <GameCard id={m.profession.id} prof dim={m.profession.used} />
+            {m.profession.imitator && !m.profession.imitator.pending && (
+              <span className="imitbadge" title={`Подражатель: копия профессии игрока ${nm(m.profession.imitator.of)}`}>
+                🎭
+              </span>
+            )}
+          </div>
           <div className="hint">
+            {m.profession.imitator && !m.profession.imitator.pending && `🎭 копия (${nm(m.profession.imitator.of)}), `}
             {m.profession.revealed ? 'открыта' : 'скрыта'}
             {m.profession.used ? ', использована' : ''}
           </div>

@@ -5,6 +5,15 @@ import { profHandler, rumHandler } from './frames/profession';
 import { tradeHandler } from './frames/trade';
 import { combatHandler } from './frames/combat';
 import { handLimitHandler, sextantHandler, revolutionHandler } from './frames/misc';
+import {
+  copyCandidates,
+  imitatorChecks,
+  imitatorReady,
+  pendingImitator,
+  professionOffered,
+  revertPending,
+  startImitate,
+} from './imitator';
 
 export interface FrameHandler {
   /** Продвинуть кадр: изменить стек или выставить s.prompt. */
@@ -58,19 +67,43 @@ function normalize(s: GameState): boolean {
   return false;
 }
 
-export function advance(s: GameState): void {
+export function advance(s: GameState, sim = false): void {
   for (let guard = 0; guard < 100000; guard++) {
     if (s.status === 'finished') {
       s.prompt = null;
       return;
     }
     if (normalize(s)) continue;
+    if (imitatorChecks(s)) continue;
     const f = top(s);
     s.prompt = null;
     handlers[f.t].run(s, f);
-    if (s.prompt) return;
+    if (s.prompt) {
+      if (!sim) annotateImitate(s);
+      return;
+    }
   }
   throw new Error('Движок зациклился');
+}
+
+/** Подражатель: какие профессии игрок может скопировать прямо сейчас (их можно сразу сыграть). */
+function annotateImitate(s: GameState): void {
+  const pr = s.prompt!;
+  for (const pid of pr.players) {
+    if (!imitatorReady(s, pid)) continue;
+    const ok: PlayerId[] = [];
+    for (const t of copyCandidates(s, pid)) {
+      const c: GameState = structuredClone({ ...s, log: [], privateLog: {} });
+      startImitate(c, pid, t);
+      advance(c, true);
+      if (professionOffered(c, pid)) ok.push(t);
+    }
+    if (ok.length) pr.private[pid] = { ...(pr.private[pid] ?? {}), imitate: ok };
+  }
+}
+
+function isProfessionPlay(a: Action): boolean {
+  return a.type === 'playProfession' || (a.type === 'trade' && (a.diplomat !== undefined || !!a.marauder));
 }
 
 export interface ApplyResult {
@@ -86,8 +119,25 @@ export function applyAction(state: GameState, pid: PlayerId, action: Action): Ap
     check(s.status === 'playing', 'Партия окончена');
     check(s.prompt !== null, 'Сейчас не ждём действий');
     check(s.prompt.players.includes(pid), 'Сейчас не ваше решение');
+    if (action.type === 'imitate') {
+      check(!pendingImitator(s), 'Копия уже выбрана');
+      startImitate(s, pid, action.target);
+      advance(s); // запрос пересчитывается так, будто у игрока скопированная профессия
+      check(professionOffered(s, pid), 'Эту профессию сейчас сыграть нельзя');
+      return { ok: true, state: s };
+    }
+    if (action.type === 'imitateCancel') {
+      check(pendingImitator(s) === pid, 'Нечего отменять');
+      revertPending(s);
+      advance(s);
+      return { ok: true, state: s };
+    }
+    // Выбранную копию нужно сыграть сразу; любое другое действие её отменяет.
+    const pend = pendingImitator(s);
+    if (pend && !(pend === pid && isProfessionPlay(action))) revertPending(s);
     const f = top(s);
     handlers[f.t].input(s, f, pid, action);
+    revertPending(s);
     advance(s);
     return { ok: true, state: s };
   } catch (e) {

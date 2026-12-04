@@ -28,6 +28,7 @@ import {
 } from '../state';
 import { Action, Frame, GameState, PlayerId, Side } from '../types';
 import { startProfession } from './profession';
+import { copyCandidates, imitatorReady } from '../imitator';
 
 export interface Entry {
   eid: number;
@@ -250,7 +251,7 @@ function fightOptions(s: GameState, f: Frame, pid: PlayerId): PlayOption[] {
       if (role !== 'out') res.push({ kind: 'profession', id: prof });
       break;
     case 'poison_mixer':
-      if (!isMain(f, pid)) res.push({ kind: 'profession', id: prof, needsWinner: true });
+      if (!isMain(f, pid) && !f.perCombat.includes('poison_mixer')) res.push({ kind: 'profession', id: prof, needsWinner: true });
       break;
   }
   return res;
@@ -269,7 +270,8 @@ function afterOptions(s: GameState, f: Frame, pid: PlayerId): PlayOption[] {
   const prof = me.profession.id;
   if (professionAvailable(s, pid, prof)) {
     if (prof === 'doctor') res.push({ kind: 'profession', id: prof });
-    if (prof === 'poison_mixer' && !isMain(f, pid)) res.push({ kind: 'profession', id: prof, needsWinner: true });
+    // Двух Знатоков ядов в одной стычке не бывает (справочник, Подражатель).
+    if (prof === 'poison_mixer' && !isMain(f, pid) && !f.perCombat.includes('poison_mixer')) res.push({ kind: 'profession', id: prof, needsWinner: true });
   }
   return res;
 }
@@ -383,6 +385,7 @@ export function applyCombatProfession(s: GameState, pf: Frame, cancelled: boolea
       }
       break;
     case 'poison_mixer':
+      f.perCombat.push('poison_mixer');
       f.forced = params.winner === 'att' ? f.att : f.def;
       // Решение 8.10: победитель назначен — окно стычки закрывается, сразу подсчёт и окно после подсчёта
       // (Врач, Кольцо с ядом).
@@ -582,8 +585,13 @@ export const combatHandler: FrameHandler = {
       case 'insurer': {
         // Решение 8.8: окно Страховщика только у проигравшего, если он Страховщик и ещё не играл его в этой стычке.
         const L = f.result.loser;
-        const can = !!L && player(s, L).profession.id === 'insurer' && !f.perCombat.includes(`insurer:${L}`);
-        if (!can || !windowPrompt(s, f, 'afterWinner', (p) => (p === L ? [{ kind: 'profession', id: 'insurer' }] : []), [L])) {
+        // Подражатель может скопировать открытого Страховщика, поэтому окно получает и закрытый Подражатель.
+        const can =
+          !!L &&
+          !f.perCombat.includes(`insurer:${L}`) &&
+          (player(s, L).profession.id === 'insurer' || (imitatorReady(s, L) && copyCandidates(s, L).some((o) => player(s, o).profession.id === 'insurer')));
+        const insOpt = (p: PlayerId): PlayOption[] => (p === L && player(s, L).profession.id === 'insurer' ? [{ kind: 'profession', id: 'insurer' }] : []);
+        if (!can || !windowPrompt(s, f, 'afterWinner', insOpt, [L])) {
           cleanup(s, f);
         }
         return;

@@ -5,6 +5,8 @@ import {
   addLog,
   addPrivate,
   allIds,
+  forget,
+  learn,
   changeProfessionFromDeck,
   check,
   fail,
@@ -23,6 +25,7 @@ import {
   shuffle,
 } from '../state';
 import { Action, Frame, GameState, Org, PlayerId } from '../types';
+import { finalizeImitate, IMITATOR } from '../imitator';
 import { applyCombatProfession, cannotHarm, combatParticipants } from './combat';
 import { applyTradeProfession } from './trade';
 import { turnFrame } from './turn';
@@ -63,6 +66,7 @@ function publicParams(id: string, params: Record<string, any>): Record<string, u
 export function startProfession(s: GameState, pid: PlayerId, params: Record<string, any>, ctx?: string): void {
   const id = player(s, pid).profession.id;
   const prevRevealed = player(s, pid).profession.revealed;
+  finalizeImitate(s, pid); // Подражатель: копия сыграна
   revealProfession(s, pid);
   addLog(s, { type: 'profession', player: pid, profession: id, ...publicParams(id, params) });
   push(s, {
@@ -220,6 +224,7 @@ function effect(s: GameState, f: Frame): void {
     case 'strategist': {
       const a = player(s, pid);
       const b = player(s, p.target);
+      strategistKnowledge(s, a.id, b.id);
       if (a.affiliation !== b.affiliation) {
         [a.affiliation, b.affiliation] = [b.affiliation, a.affiliation];
         // Решение 5.5 / спецификация 10: статус Магистра переходит к партнёру.
@@ -240,6 +245,7 @@ function effect(s: GameState, f: Frame): void {
       }
       if (s.table.org) s.table = { org: cards.pop()!, revealed: false };
       s.magister = null;
+      s.knowledge = {}; // всё, что игроки знали о чужих принадлежностях, устарело
       break;
     }
     case 'spy': {
@@ -254,13 +260,38 @@ function effect(s: GameState, f: Frame): void {
   pop(s, f);
 }
 
+/**
+ * Стратег меняет принадлежности a и b, только если они разные.
+ * Кто знал обе — знает и новые; кто знал одну — больше не знает её.
+ * Сами a и b узнают принадлежность друг друга: у b теперь бывшая принадлежность a, и наоборот.
+ */
+function strategistKnowledge(s: GameState, a: PlayerId, b: PlayerId): void {
+  const oa = player(s, a).affiliation;
+  const ob = player(s, b).affiliation;
+  for (const o of s.players) {
+    if (o.id === a || o.id === b) continue;
+    const k = s.knowledge?.[o.id] ?? {};
+    const ka = k[a];
+    const kb = k[b];
+    if (ka && kb) {
+      learn(s, o.id, a, kb);
+      learn(s, o.id, b, ka);
+    } else {
+      forget(s, o.id, a);
+      forget(s, o.id, b);
+    }
+  }
+  learn(s, a, b, oa);
+  learn(s, b, a, ob);
+}
+
 function effectInput(s: GameState, f: Frame, pid: PlayerId, value: any): void {
   if (f.ctx === 'combat' || f.ctx === 'trade') fail('Неожиданный выбор');
   switch (f.id) {
     case 'unemployed': {
       check(typeof value === 'string' && f.options.includes(value), 'Выберите одну из трёх профессий');
       const me = player(s, pid);
-      const old = me.profession.id;
+      const old = me.profession.imitator ? IMITATOR : me.profession.id;
       const rest = [...f.options];
       rest.splice(rest.indexOf(value), 1);
       me.profession = { id: value, revealed: false, used: false };
