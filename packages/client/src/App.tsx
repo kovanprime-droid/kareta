@@ -464,6 +464,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
             </>
           ) : (
             <div className="felt">
+              <TurnArrows g={g} angle={angle} />
               {g.players.map(seat)}
               <Arrow g={g} angle={angle} />
               {center}
@@ -860,11 +861,15 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
       <div className="decks">
         <div className="deck" title="Колода багажа">
           <CardBack />
-          <span>Багаж: {g.deckCount}</span>
+          <span>
+            Багаж: <b className="deckcount">{g.deckCount}</b>
+          </span>
         </div>
         <div className="deck" title="Колода профессий">
           <CardBack kind="profession" />
-          <span>Профессии: {g.professionDeckCount}</span>
+          <span>
+            Профессии: <b className="deckcount">{g.professionDeckCount}</b>
+          </span>
         </div>
         <div className="deck" title="Карта принадлежности на столе">
           {!g.table.hasCard ? (
