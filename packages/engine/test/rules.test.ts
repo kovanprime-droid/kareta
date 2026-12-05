@@ -60,7 +60,7 @@ describe('Взятка (спецификация 6, решения 3.8)', () => 
     s = okAll(okAll(s));
     while (s.prompt?.kind !== 'turn') {
       const w = s.prompt!.players[0];
-      s = s.prompt!.kind === 'window' ? act(s, w, { type: 'ok' }) : act(s, w, { type: 'choose', value: s.prompt!.kind === 'winnerChoice' ? 'info' : false });
+      s = s.prompt!.kind === 'window' || s.prompt!.kind === 'tieClairvoyant' ? act(s, w, { type: 'ok' }) : act(s, w, { type: 'choose', value: s.prompt!.kind === 'winnerChoice' ? 'info' : false });
     }
     expect(s.bribe).toEqual({ briber: P(0), bribed: P(2) });
   });
