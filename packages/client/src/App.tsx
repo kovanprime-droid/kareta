@@ -1111,6 +1111,11 @@ function Combat({ g, nm, angle }: { g: PlayerView; nm: (id: string) => string; a
       <div key={pid} className={'fighter ' + (main ? 'main' : 'sup')}>
         <div className="favatar" style={art ? { backgroundImage: `url(${art})` } : undefined}>
           {!art && (sd === 'att' ? '⚔' : '🛡')}
+          {g.players.find((p) => p.id === pid)?.isMagister && (
+            <span className="x2badge" title="Магистр: очки ×2">
+              ×2
+            </span>
+          )}
         </div>
         <div className="fname">{nm(pid)}</div>
       </div>
