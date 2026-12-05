@@ -430,3 +430,4 @@ button { touch-action: manipulation; }
 
 /* Телефон: без подписей «принадлежность» и «открыта/скрыта, использована» под своими картами */
 .board.phone .myaff .hint, .board.phone .myprof .hint { display: none; }
+.overlay.reconnecting { z-index: 60; }
