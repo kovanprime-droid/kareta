@@ -427,3 +427,6 @@ button { touch-action: manipulation; }
 /* Пауза */
 .pausebtn { display: flex; justify-content: flex-end; margin: 0 0 6px; }
 .pausebar button { margin-left: 8px; }
+
+/* Телефон: без подписей «принадлежность» и «открыта/скрыта, использована» под своими картами */
+.board.phone .myaff .hint, .board.phone .myprof .hint { display: none; }
