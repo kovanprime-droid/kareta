@@ -742,7 +742,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   );
 }
 
-const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven', 'imitatorAlly']);
+const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven', 'imitatorAlly', 'rum']);
 
 /** Итог стычки, который должны увидеть все: победитель ничего не взял / проигравший отдал Завещание. */
 function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
@@ -763,7 +763,11 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
     <div className="overlay" onClick={() => setShown(null)}>
       <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
         <div className="reveal-title">
-          {e.type === 'imitatorAlly' ? (
+          {e.type === 'rum' ? (
+            <>
+              «{profName(e.cancels)}» не сыграл
+            </>
+          ) : e.type === 'imitatorAlly' ? (
             <>
               🎭 Подражатель <b>{nm(e.player)}</b> скопировал(а) союзника <b>{nm(e.target)}</b>!
             </>
@@ -794,6 +798,14 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
         {e.type === 'willGiven' && (
           <div className="reveal-body">
             <GameCard id="will" size="lg" />
+          </div>
+        )}
+        {e.type === 'rum' && (
+          <div className="reveal-body">
+            <GameCard id="rum" size="lg" />
+            <div className="hint">
+              Ром сыграл(а) <b>{nm(e.player)}</b> против <b>{nm(e.target)}</b>
+            </div>
           </div>
         )}
         <GotItButton key={e.n} seconds={e.type === 'imitatorAlly' ? 10 : 3} onClose={() => setShown(null)} />
