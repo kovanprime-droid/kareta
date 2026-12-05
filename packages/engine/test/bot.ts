@@ -74,6 +74,8 @@ export function randomAction(s: GameState, pid: PlayerId, r: () => number): Acti
       while (uids.length < priv.count) uids.push(legal.splice(Math.floor(r() * legal.length), 1)[0]);
       return { type: 'respond', uids };
     }
+    case 'tieClairvoyant':
+      return priv.clairvoyant && r() < 0.5 ? { type: 'playProfession' } : { type: 'ok' };
     case 'quietPoll':
       return { type: 'choose', value: r() < 0.7 ? 'ok' : 'full' };
     case 'defenderPriest':

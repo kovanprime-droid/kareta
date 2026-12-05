@@ -38,6 +38,8 @@ export function describePrompt(g: PlayerView, nm: (id: string) => string): strin
       return `${nm(pub.to)} отвечает на обмен от ${nm(pub.from)}`;
     case 'defenderPriest':
       return `${nm(pub.defender)} решает, как встретить атаку`;
+    case 'tieClairvoyant':
+      return `Ничья. ${nm(pub.attacker)} берёт карту багажа`;
     case 'quietPoll':
       return `Есть чё? ${nm(pub.attacker)} атакует ${nm(pub.defender)}`;
     case 'support':
@@ -136,6 +138,16 @@ function PromptInner({ g, nm, send }: { g: PlayerView; nm: (id: string) => strin
           <p>Вас атакуют. Можно сыграть Священника до выбора поддержки.</p>
           {priv.priest && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Священника</button>}{' '}
           <OkButton onClick={() => ctx.act({ type: 'ok' })} />
+        </div>
+      );
+    case 'tieClairvoyant':
+      return (
+        <div>
+          <p>Ничья: вы возьмёте верхнюю карту багажа. Перед этим можно сыграть Провидца.</p>
+          <div className="row okrow">
+            {priv.clairvoyant && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Провидца</button>}{' '}
+            <OkButton onClick={() => ctx.act({ type: 'ok' })} />
+          </div>
         </div>
       );
     case 'quietPoll':

@@ -248,4 +248,18 @@ describe('Подражатель (решение 6.5)', () => {
     expect(imitateList(s, P(0))).toEqual([]);
     reject(s, P(0), { type: 'imitate', target: P(2) });
   });
+  it('ничья: атакующий Подражатель может скопировать открытого Провидца', () => {
+    let s = scenario({
+      players: [{ prof: 'imitator', hand: ['net'] }, { prof: 'clairvoyant', revealed: true, hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }],
+      deck: ['dagger', 'gloves'],
+      deckExact: true,
+    });
+    s = attack(s, P(0), P(1));
+    s = okAll(okAll(s));
+    expect(s.prompt?.kind).toBe('tieClairvoyant');
+    expect(imitateList(s, P(0))).toEqual([P(1)]);
+    s = act(s, P(0), { type: 'imitate', target: P(1) });
+    s = okAll(act(s, P(0), { type: 'playProfession' }));
+    expect(s.prompt?.kind).toBe('clairvoyantPick');
+  });
 });

@@ -52,7 +52,7 @@ export function professionOffered(s: GameState, pid: PlayerId): boolean {
   if (!pr || !pr.players.includes(pid)) return false;
   const v = (pr.private[pid] ?? {}) as Record<string, any>;
   if (Array.isArray(v.options) && v.options.some((o: any) => o.kind === 'profession')) return true;
-  if (v.priest === true || v.canPlayProfession === true || !!v.canIntervene) return true;
+  if (v.priest === true || v.clairvoyant === true || v.canPlayProfession === true || !!v.canIntervene) return true;
   const prof = player(s, pid).profession.id;
   if (pr.kind === 'turn' && Array.isArray(v.mainActions) && v.mainActions.includes('trade')) {
     if ((prof === 'diplomat' || prof === 'marauder') && professionAvailable(s, pid, prof)) return true;

@@ -535,9 +535,16 @@ export const combatHandler: FrameHandler = {
           const winner = f.forced ?? (t.att > t.def ? f.att : t.def > t.att ? f.def : null);
           f.result = winner ? { winner, loser: winner === f.att ? f.def : f.att } : { tie: true };
           addLog(s, { type: 'combatResult', winner, attacker: f.att, ...t });
-          setStep(f, winner ? 'will' : 'tie');
+          setStep(f, winner ? 'will' : s.deck.length > 0 ? 'tieClair' : 'tie');
         }
         return;
+      case 'tieClair': {
+        // Ничья: перед добором карты атакующий может сыграть Провидца. Запрос получает всегда, чтобы не выдавать профессию.
+        const a = f.att as PlayerId;
+        const clairvoyant = player(s, a).profession.id === 'clairvoyant' && professionAvailable(s, a, 'clairvoyant');
+        setPrompt(s, f, 'tieClairvoyant', [a], 'reaction', { attacker: a }, { [a]: { clairvoyant } });
+        return;
+      }
       case 'tie':
         if (drawLuggage(s, f.att)) addLog(s, { type: 'tieDraw', player: f.att });
         cleanup(s, f);
@@ -612,6 +619,14 @@ export const combatHandler: FrameHandler = {
         check(a.type === 'playProfession', 'Нажмите «Ок» или сыграйте Священника');
         check(player(s, pid).profession.id === 'priest' && professionAvailable(s, pid, 'priest'), 'У вас нет доступного Священника');
         startProfession(s, pid, {}, 'combat'); // если Ром отменит — идёт обычная поддержка
+        return;
+      }
+      case 'tieClair': {
+        setStep(f, 'tie');
+        if (a.type === 'ok') return;
+        check(a.type === 'playProfession', 'Нажмите «Ок» или сыграйте Провидца');
+        check(player(s, pid).profession.id === 'clairvoyant' && professionAvailable(s, pid, 'clairvoyant'), 'У вас нет доступного Провидца');
+        startProfession(s, pid, {}); // эффект как в свой ход; после него атакующий тянет карту
         return;
       }
       case 'quiet': {
@@ -758,6 +773,8 @@ export const combatHandler: FrameHandler = {
         return [{ pid: P[0], action: { type: 'ok' } }];
       case 'quiet':
         return P.map((pid) => ({ pid, action: { type: 'choose', value: 'ok' } as Action }));
+      case 'tieClair':
+        return [{ pid: P[0], action: { type: 'ok' } }];
       case 'support': {
         const ch = supportChoices(s, f, P[0]);
         // Решение 6.4: не участвует; подкупленный — за подкупившего.

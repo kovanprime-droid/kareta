@@ -29,7 +29,39 @@ describe('Стычка (спецификация 5)', () => {
     let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }], deck: ['dagger'] });
     s = attack(s, P(0), P(1));
     s = okAll(okAll(s));
+    // Перед добором атакующего спрашивают про Провидца (всегда, чтобы не выдавать профессию).
+    expect(s.prompt?.kind).toBe('tieClairvoyant');
+    expect((s.prompt!.private[P(0)] as any).clairvoyant).toBe(false);
+    s = act(s, P(0), { type: 'ok' });
     expect(hand(s, P(0))).toEqual(['dagger', 'net']);
+  });
+
+  it('ничья: атакующий Провидец перекладывает колоду и тянет выбранную карту', () => {
+    let s = scenario({
+      players: [{ prof: 'clairvoyant', hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }],
+      deck: ['dagger', 'gloves', 'shotgun'],
+      deckExact: true,
+    });
+    s = attack(s, P(0), P(1));
+    s = okAll(okAll(s));
+    expect(s.prompt?.kind).toBe('tieClairvoyant');
+    expect((s.prompt!.private[P(0)] as any).clairvoyant).toBe(true);
+    s = okAll(act(s, P(0), { type: 'playProfession' })); // окно Рома
+    expect(s.prompt?.kind).toBe('clairvoyantPick');
+    const sh = s.deck.find((c) => c.id === 'shotgun')!.uid;
+    const gl = s.deck.find((c) => c.id === 'gloves')!.uid;
+    s = act(s, P(0), { type: 'choose', value: [sh, gl] });
+    // Верхнюю (Двойник) тянет атакующий, Перчатки остаются сверху колоды.
+    expect(hand(s, P(0))).toEqual(['net', 'shotgun']);
+    expect(s.deck[0].id).toBe('gloves');
+    expect(s.prompt?.kind).toBe('turn');
+  });
+
+  it('ничья при пустой колоде — вопроса про Провидца нет', () => {
+    let s = scenario({ players: [{ prof: 'clairvoyant', hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }], deck: [], deckExact: true });
+    s = attack(s, P(0), P(1));
+    s = okAll(okAll(s));
+    expect(s.prompt?.kind).toBe('turn');
   });
 
   it('боевые предметы: Кинжал атакующему, Перчатки защитнику, Ножи/Хлыст только поддержке своей стороны', () => {
