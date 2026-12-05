@@ -27,6 +27,8 @@ interface VoiceMember {
   talk: boolean;
   /** Браузер не дал микрофон: игрок только слушает. */
   noMic?: boolean;
+  /** Номер входа в голос: изменился — остальные пересобирают связь с этим участником. */
+  gen: number;
 }
 
 /** Предел размера одного служебного сообщения голоса. */
@@ -96,6 +98,7 @@ export class KaretaRoom extends Room {
   private emptyTimer: NodeJS.Timeout | null = null;
   /** Голосовой чат: id участника (место или зритель) → кто в голосе. Состав команд сюда не попадает. */
   voice = new Map<string, VoiceMember>();
+  private voiceGen = 0;
 
   onCreate() {
     this.roomId = tableCode();
@@ -315,7 +318,7 @@ export class KaretaRoom extends Room {
     this.voiceRemove(client.sessionId, false);
     const name = this.who.get(client.sessionId)?.name ?? '';
     // Зрители только слушают (решение по голосовому чату).
-    this.voice.set(p.id, { id: p.id, sid: client.sessionId, name, muted: false, talk: !p.spectator });
+    this.voice.set(p.id, { id: p.id, sid: client.sessionId, name, muted: false, talk: !p.spectator, gen: ++this.voiceGen });
     // Сначала получаем пароли посредника (если он настроен), потом рассылаем список.
     void refreshIce().then(() => this.voiceBroadcast());
   }
@@ -346,7 +349,7 @@ export class KaretaRoom extends Room {
   /** Всем за столом: кто сейчас в голосе. Только ники и микрофоны, без скрытой информации. */
   voiceBroadcast() {
     for (const [id, m] of this.voice) if (!this.voiceValid(m)) this.voice.delete(id);
-    const peers = [...this.voice.values()].map(({ id, name, muted, talk, noMic }) => ({ id, name, muted, talk, noMic: !!noMic }));
+    const peers = [...this.voice.values()].map(({ id, name, muted, talk, noMic, gen }) => ({ id, name, muted, talk, noMic: !!noMic, gen }));
     for (const c of this.clients) {
       const p = this.participant(c);
       const m = p ? this.voice.get(p.id) : undefined;
