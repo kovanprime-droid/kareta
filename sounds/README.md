@@ -10,3 +10,7 @@
 | Конец партии | `gameover.mp3` |
 
 Кнопка 🔊/🔇 в правом верхнем углу выключает звук; выбор запоминается в браузере.
+
+## Источники и лицензии
+
+- `attack.mp3` — два первых удара из записи «Sai and sword like hits w ringouts 11212024», автор artninja (Andrew Sung), [Freesound #769735](https://freesound.org/people/artninja/sounds/769735/), лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Изменения: вырезаны два удара, пауза между ними сокращена до 0,33 с, хвосты затухают, громкость выровнена.
