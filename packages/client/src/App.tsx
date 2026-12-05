@@ -70,6 +70,11 @@ function VoicePanel({ voice }: { voice: ReturnType<typeof useVoice> }) {
   const meSpeaking = !!v.me && v.speaking.has(v.me);
   return (
     <span className="voice">
+      {v.needClick && (
+        <button onClick={voice.resumeAudio} title="Браузер не включил звук сам">
+          🔈 Включить звук
+        </button>
+      )}
       {v.listenOnly ? (
         <span className="hint" title="Микрофон выключен: вы только слушаете">👂 слушаю</span>
       ) : (
@@ -94,12 +99,14 @@ function VoicePanel({ voice }: { voice: ReturnType<typeof useVoice> }) {
               ? 'Связь с этим игроком не установилась: его сеть не пропускает звук напрямую'
               : !p.talk
                 ? 'Зритель: только слушает'
-                : p.muted
+                : p.noMic
+                  ? 'Браузер не дал доступ к микрофону: только слушает'
+                  : p.muted
                   ? 'Микрофон выключен'
                   : ''
           }
         >
-          {v.failed.has(p.id) ? '⚠ ' : !p.talk ? '👂 ' : p.muted ? '🚫 ' : v.speaking.has(p.id) ? '🔊 ' : ''}
+          {v.failed.has(p.id) ? '⚠ ' : !p.talk || p.noMic ? '👂 ' : p.muted ? '🚫 ' : v.speaking.has(p.id) ? '🔊 ' : ''}
           {p.name}
         </span>
       ))}
