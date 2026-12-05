@@ -25,6 +25,8 @@ interface VoiceMember {
   muted: boolean;
   /** false — только слушает (зритель). */
   talk: boolean;
+  /** Браузер не дал микрофон: игрок только слушает. */
+  noMic?: boolean;
 }
 
 /** Предел размера одного служебного сообщения голоса. */
@@ -110,10 +112,11 @@ export class KaretaRoom extends Room {
     });
     this.onMessage('voice:join', (client) => this.voiceJoin(client));
     this.onMessage('voice:leave', (client) => this.voiceRemove(client.sessionId));
-    this.onMessage('voice:mute', (client, msg: { muted?: unknown }) => {
+    this.onMessage('voice:mute', (client, msg: { muted?: unknown; noMic?: unknown }) => {
       const m = this.voiceMember(client);
       if (!m) return;
       m.muted = msg?.muted !== false;
+      m.noMic = msg?.noMic === true;
       this.voiceBroadcast();
     });
     this.onMessage('voice:signal', (client, msg: { to?: unknown; data?: unknown }) => {
@@ -309,7 +312,7 @@ export class KaretaRoom extends Room {
   /** Всем за столом: кто сейчас в голосе. Только ники и микрофоны, без скрытой информации. */
   voiceBroadcast() {
     for (const [id, m] of this.voice) if (!this.voiceValid(m)) this.voice.delete(id);
-    const peers = [...this.voice.values()].map(({ id, name, muted, talk }) => ({ id, name, muted, talk }));
+    const peers = [...this.voice.values()].map(({ id, name, muted, talk, noMic }) => ({ id, name, muted, talk, noMic: !!noMic }));
     for (const c of this.clients) {
       const p = this.participant(c);
       const m = p ? this.voice.get(p.id) : undefined;

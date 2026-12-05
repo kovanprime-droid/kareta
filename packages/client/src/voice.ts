@@ -9,6 +9,8 @@ export interface VoicePeer {
   muted: boolean;
   /** false — только слушает (зритель). */
   talk: boolean;
+  /** Браузер не дал микрофон. */
+  noMic?: boolean;
 }
 
 export interface VoiceState {
@@ -24,6 +26,8 @@ export interface VoiceState {
   speaking: Set<string>;
   /** С кем связь не установилась (сеть не пропускает). */
   failed: Set<string>;
+  /** Браузер не дал воспроизвести звук без нажатия: нужно нажать на страницу. */
+  needClick: boolean;
   error: string | null;
 }
 
@@ -35,7 +39,12 @@ interface Link {
   audio: HTMLAudioElement | null;
   level: AnalyserNode | null;
   sentTrack: boolean;
+  since: number;
 }
+
+/** Через сколько секунд без связи показываем ⚠. */
+const CONNECT_WAIT_MS = 15000;
+const BLOCKED = 'Браузер блокирует голосовую связь (WebRTC). Часто это делает VPN-расширение или защита от «утечек WebRTC»: выключите её и обновите страницу.';
 
 const SPEAK_LEVEL = 0.02;
 
@@ -47,13 +56,15 @@ class VoiceSession {
   ice: RTCIceServer[] = [];
   state: VoiceState;
   private tick: number | null = null;
+  /** Когда впервые увидели участника: если связи с ним так и нет — ⚠. */
+  private seen = new Map<string, number>();
 
   constructor(
     private send: Send,
     private emit: (s: VoiceState) => void,
     peers: VoicePeer[],
   ) {
-    this.state = { on: false, busy: false, me: null, peers, muted: false, listenOnly: false, speaking: new Set(), failed: new Set(), error: null };
+    this.state = { on: false, busy: false, me: null, peers, muted: false, listenOnly: false, speaking: new Set(), failed: new Set(), needClick: false, error: null };
   }
 
   private set(p: Partial<VoiceState>) {
@@ -86,7 +97,18 @@ class VoiceSession {
     this.set({ listenOnly });
     this.tick = window.setInterval(() => this.measure(), 150);
     this.send('voice:join');
-    if (this.state.muted) this.send('voice:mute', { muted: true });
+    this.sendMute();
+  }
+
+  private sendMute() {
+    if (this.state.muted || this.state.listenOnly) this.send('voice:mute', { muted: this.state.muted, noMic: this.state.listenOnly });
+  }
+
+  /** Звук не заиграл сам (браузер ждёт нажатия): пробуем снова по любому нажатию. */
+  resumeAudio() {
+    void this.ctx?.resume().catch(() => {});
+    for (const l of this.links.values()) if (l.audio && l.audio.paused) void l.audio.play().catch(() => {});
+    if (this.state.needClick) this.set({ needClick: false });
   }
 
   leave(notify = true) {
@@ -100,7 +122,7 @@ class VoiceSession {
   setMuted(muted: boolean) {
     this.stream?.getAudioTracks().forEach((t) => (t.enabled = !muted));
     this.set({ muted });
-    if (this.state.me) this.send('voice:mute', { muted });
+    if (this.state.me) this.send('voice:mute', { muted, noMic: this.state.listenOnly });
   }
 
   onPeers(msg: { you: string | null; peers: VoicePeer[]; iceServers?: RTCIceServer[] }) {
@@ -120,12 +142,14 @@ class VoiceSession {
     this.set({ me: msg.you, busy: false });
     const ids = new Set(msg.peers.map((p) => p.id));
     for (const id of [...this.links.keys()]) if (!ids.has(id)) this.drop(id);
+    for (const id of [...this.seen.keys()]) if (!ids.has(id)) this.seen.delete(id);
+    for (const id of ids) if (!this.seen.has(id)) this.seen.set(id, Date.now());
     const iTalk = !this.state.listenOnly;
     for (const p of msg.peers) {
       if (p.id === msg.you || this.links.has(p.id)) continue;
-      if (!p.talk && !iTalk) continue; // двум слушателям связь не нужна
+      if (!(p.talk && !p.noMic) && !iTalk) continue; // двум слушателям связь не нужна
       // Предложение связи шлёт тот, у кого id меньше, — так оба не начнут одновременно.
-      if (msg.you < p.id) void this.offer(p.id);
+      if (msg.you < p.id) void this.offer(p.id).catch(() => this.blocked(p.id));
     }
   }
 
@@ -154,8 +178,14 @@ class VoiceSession {
         else link.pending.push(data.candidate);
       }
     } catch {
-      this.markFailed(from, true);
+      this.blocked(from);
     }
+  }
+
+  /** Связь даже не начала устанавливаться: скорее всего, браузер её запрещает. */
+  private blocked(id: string) {
+    this.markFailed(id, true);
+    if (typeof RTCPeerConnection === 'undefined' || !this.links.has(id)) this.set({ error: BLOCKED });
   }
 
   private async offer(id: string) {
@@ -178,7 +208,7 @@ class VoiceSession {
 
   private link(id: string): Link {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
-    const link: Link = { pc, pending: [], audio: null, level: null, sentTrack: false };
+    const link: Link = { pc, pending: [], audio: null, level: null, sentTrack: false, since: Date.now() };
     this.links.set(id, link);
     pc.onicecandidate = (e) => {
       if (e.candidate) this.send('voice:signal', { to: id, data: { candidate: e.candidate.toJSON() } });
@@ -192,7 +222,7 @@ class VoiceSession {
         link.audio.autoplay = true;
       }
       link.audio.srcObject = stream;
-      void link.audio.play().catch(() => {});
+      void link.audio.play().catch(() => this.set({ needClick: true }));
       link.level = this.analyser(stream);
     };
     pc.onconnectionstatechange = () => {
@@ -238,6 +268,16 @@ class VoiceSession {
       const peer = this.state.peers.find((p) => p.id === id);
       if (peer && peer.talk && !peer.muted && loud(l.level)) speaking.add(id);
     }
+    // Связь не установилась за CONNECT_WAIT_MS — показываем ⚠ (в том числе если собеседник так и не начал соединение).
+    const now = Date.now();
+    const iTalk = !this.state.listenOnly;
+    for (const p of this.state.peers) {
+      if (!this.state.me || p.id === this.state.me) continue;
+      if (!(p.talk && !p.noMic) && !iTalk) continue; // двум слушателям связь не нужна
+      const l = this.links.get(p.id);
+      const start = l ? l.since : (this.seen.get(p.id) ?? now);
+      if (l?.pc.connectionState !== 'connected' && now - start > CONNECT_WAIT_MS) this.markFailed(p.id, true);
+    }
     const old = this.state.speaking;
     if (speaking.size !== old.size || [...speaking].some((x) => !old.has(x))) this.set({ speaking });
   }
@@ -253,6 +293,7 @@ class VoiceSession {
 
   private closeAll() {
     for (const id of [...this.links.keys()]) this.drop(id);
+    this.seen.clear();
   }
 
   private stopMedia() {
@@ -271,7 +312,7 @@ class VoiceSession {
     this.closeAll();
     this.set({ me: null, busy: true });
     this.send('voice:join');
-    if (this.state.muted) this.send('voice:mute', { muted: true });
+    this.sendMute();
   }
 }
 
@@ -320,5 +361,6 @@ export function useVoice(send: Send, status: Status, spectator: boolean) {
     join: () => void s.join(spectator),
     leave: () => s.leave(),
     setMuted: (m: boolean) => s.setMuted(m),
+    resumeAudio: () => s.resumeAudio(),
   };
 }
