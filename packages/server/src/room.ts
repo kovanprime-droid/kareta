@@ -142,6 +142,14 @@ export class KaretaRoom extends Room {
       if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.toLobby(this.seat(client)));
     });
+    this.onMessage('pause', (client) => {
+      if (this.spectatorBlocked(client)) return;
+      this.reply(client, this.table.setPause(this.seat(client)));
+    });
+    this.onMessage('unpause', (client) => {
+      if (this.spectatorBlocked(client)) return;
+      this.reply(client, this.table.unpause(this.seat(client)));
+    });
     this.onMessage('action', (client, action) => {
       if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.act(this.seat(client), action));

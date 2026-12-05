@@ -459,6 +459,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
       <CombatNotice g={g} nm={nm} />
       <CardPreview />
       {v.waiting && g.status === 'playing' && <Waiting w={v.waiting} now={now} nm={nm} />}
+      {g.status === 'playing' && <PauseBar v={v} g={g} now={now} nm={nm} send={send} />}
       <Spectators v={v} />
       <div className={'board' + (phone ? ' phone' : '')}>
         <div className="tablearea">
@@ -516,27 +517,68 @@ function TurnArrows({ g, angle }: { g: PlayerView; angle: Map<string, number> })
   );
 }
 
-/** Двойная стрелка между участниками обмена или стычки: дугой вдоль края стола, чтобы не закрывать центр. */
+/**
+ * Линия между двумя местами через стол: почти прямая, с небольшим изгибом.
+ * Концы немного не доводим до мест, чтобы наконечники не прятались под карточками.
+ * bend > 0 — изгиб к точке ref, bend < 0 — от неё. Возвращает точки ломаной и середину.
+ */
+function bentLine(p: number[], q: number[], ref: number[], bend: number, N = 16) {
+  const k = 0.12;
+  const x1 = p[0] + (q[0] - p[0]) * k;
+  const y1 = p[1] + (q[1] - p[1]) * k;
+  const x2 = q[0] + (p[0] - q[0]) * k;
+  const y2 = q[1] + (p[1] - q[1]) * k;
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  // Нормаль к отрезку, развёрнутая к ref (если середина совпала с ref — в любую сторону).
+  let nx = -(y2 - y1) / len;
+  let ny = (x2 - x1) / len;
+  if (nx * (ref[0] - mx) + ny * (ref[1] - my) < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const cx = mx + nx * len * bend;
+  const cy = my + ny * len * bend;
+  const at = (t: number) => [
+    (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * cx + t * t * x2,
+    (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * cy + t * t * y2,
+  ];
+  return { pts: Array.from({ length: N + 1 }, (_, i) => at(i / N)), mid: at(0.5) };
+}
+
+/** Ломаная из точек в процентах с наконечниками на обоих концах. */
+function Polyline({ pts, marker }: { pts: number[][]; marker: string }) {
+  const n = pts.length - 1;
+  return (
+    <>
+      {pts.slice(1).map(([x, y], i) => (
+        <line
+          key={i}
+          x1={`${pts[i][0]}%`}
+          y1={`${pts[i][1]}%`}
+          x2={`${x}%`}
+          y2={`${y}%`}
+          markerStart={i === 0 ? `url(#${marker})` : undefined}
+          markerEnd={i === n - 1 ? `url(#${marker})` : undefined}
+        />
+      ))}
+    </>
+  );
+}
+
+/** Двойная стрелка между участниками обмена или стычки: через стол, почти по прямой с небольшим изгибом. */
 function Arrow({ g, angle }: { g: PlayerView; angle: Map<string, number> }) {
   const c = g.combat as any;
   if (!c && g.trade?.third) return <TriArrow ids={[g.trade.offerer, g.trade.partner, g.trade.third]} angle={angle} />;
   const pair: [string, string, string] | null = c ? [c.attacker, c.defender, '⚔'] : g.trade ? [g.trade.offerer, g.trade.partner, '⇄'] : null;
   if (!pair) return null;
-  let a1 = angle.get(pair[0]) ?? 0;
-  let a2 = angle.get(pair[1]) ?? 0;
-  let span = a2 - a1;
-  while (span > Math.PI) span -= 2 * Math.PI;
-  while (span < -Math.PI) span += 2 * Math.PI;
-  const gap = Math.sign(span) * Math.min(0.32, Math.abs(span) / 3.5);
-  a1 += gap;
-  span -= 2 * gap;
-  const R = 0.9;
-  const N = 14;
-  const pts = Array.from({ length: N + 1 }, (_, i) => {
-    const a = a1 + (span * i) / N;
+  const R = 0.78;
+  const pt = (id: string) => {
+    const a = angle.get(id) ?? 0;
     return [50 + 50 * R * Math.cos(a), 50 + 50 * R * Math.sin(a)];
-  });
-  const mid = a1 + span / 2;
+  };
+  const { pts, mid } = bentLine(pt(pair[0]), pt(pair[1]), [50, 50], 0.12);
   const kind = c ? 'att' : 'trade';
   return (
     <>
@@ -546,19 +588,9 @@ function Arrow({ g, angle }: { g: PlayerView; angle: Map<string, number> }) {
             <path d="M0,0 L10,5 L0,10 z" className="head" />
           </marker>
         </defs>
-        {pts.slice(1).map(([x, y], i) => (
-          <line
-            key={i}
-            x1={`${pts[i][0]}%`}
-            y1={`${pts[i][1]}%`}
-            x2={`${x}%`}
-            y2={`${y}%`}
-            markerStart={i === 0 ? `url(#ah-${kind})` : undefined}
-            markerEnd={i === N - 1 ? `url(#ah-${kind})` : undefined}
-          />
-        ))}
+        <Polyline pts={pts} marker={'ah-' + kind} />
       </svg>
-      <div className={'arrowicon ' + kind} style={{ left: `${50 + 45 * Math.cos(mid)}%`, top: `${50 + 45 * Math.sin(mid)}%` }}>
+      <div className={'arrowicon ' + kind} style={{ left: `${mid[0]}%`, top: `${mid[1]}%` }}>
         {pair[2]}
       </div>
     </>
@@ -573,17 +605,14 @@ function TriArrow({ ids, angle }: { ids: string[]; angle: Map<string, number> })
     return [50 + 50 * R * Math.cos(a), 50 + 50 * R * Math.sin(a)];
   };
   const pts = ids.map(pt);
+  const cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
+  const cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+  // Стороны треугольника слегка выгнуты наружу, чтобы не сходиться в центре.
   const edges = [
     [pts[0], pts[1]],
     [pts[1], pts[2]],
     [pts[2], pts[0]],
-  ].map(([p, q]) => {
-    // Немного не доводим до мест, чтобы наконечники не прятались под карточками.
-    const k = 0.12;
-    return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, q[0] + (p[0] - q[0]) * k, q[1] + (p[1] - q[1]) * k];
-  });
-  const cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
-  const cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+  ].map(([p, q]) => bentLine(p, q, [cx, cy], -0.08).pts);
   return (
     <>
       <svg className="arrow trade tri" width="100%" height="100%">
@@ -592,8 +621,8 @@ function TriArrow({ ids, angle }: { ids: string[]; angle: Map<string, number> })
             <path d="M0,0 L10,5 L0,10 z" className="head" />
           </marker>
         </defs>
-        {edges.map(([x1, y1, x2, y2], i) => (
-          <line key={i} x1={`${x1}%`} y1={`${y1}%`} x2={`${x2}%`} y2={`${y2}%`} markerStart="url(#ah-tri)" markerEnd="url(#ah-tri)" />
+        {edges.map((e, i) => (
+          <Polyline key={i} pts={e} marker="ah-tri" />
         ))}
       </svg>
       <div className="arrowicon trade" style={{ left: `${cx}%`, top: `${cy}%` }}>
@@ -895,6 +924,30 @@ function Seat({
   );
 }
 
+/** Пауза: любой игрок ставит её на 5 минут, снять раньше может только он сам. */
+function PauseBar({ v, g, now, nm, send }: { v: TableView; g: PlayerView; now: number; nm: (id: string) => string; send: Send }) {
+  const mmss = (until: number) => {
+    const sec = Math.max(0, Math.ceil((until - now) / 1000));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  };
+  if (v.pause)
+    return (
+      <div className="panel waiting pausebar">
+        ⏸ Пауза. Поставил: <b>{nm(v.pause.by)}</b>. Снимется сама через <b>{mmss(v.pause.deadline)}</b>.{' '}
+        {v.pause.by === g.you && <button onClick={() => send('unpause')}>Снять с паузы</button>}
+      </div>
+    );
+  if (!g.me) return null;
+  const cd = v.pauseCooldown && v.pauseCooldown > now ? v.pauseCooldown : null;
+  return (
+    <div className="pausebtn">
+      <button disabled={!!cd} onClick={() => send('pause')} title="Остановить партию на 5 минут">
+        ⏸ Пауза{cd ? ` (через ${mmss(cd)})` : ''}
+      </button>
+    </div>
+  );
+}
+
 function Waiting({ w, now, nm }: { w: NonNullable<TableView['waiting']>; now: number; nm: (id: string) => string }) {
   const sec = Math.max(0, Math.ceil((w.deadline - now) / 1000));
   const mmss = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -911,13 +964,13 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
     <div className="tableinfo">
       <div className="decks">
         <div className="deck" title="Колода багажа">
-          <CardBack />
+          {g.deckCount > 0 ? <CardBack /> : <div className="gcard sm emptyslot">пусто</div>}
           <span>
             Багаж: <b className="deckcount">{g.deckCount}</b>
           </span>
         </div>
         <div className="deck" title="Колода профессий">
-          <CardBack kind="profession" />
+          {g.professionDeckCount > 0 ? <CardBack kind="profession" /> : <div className="gcard sm emptyslot prof">пусто</div>}
           <span>
             Профессии: <b className="deckcount">{g.professionDeckCount}</b>
           </span>
