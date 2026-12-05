@@ -143,7 +143,7 @@ function PromptInner({ g, nm, send }: { g: PlayerView; nm: (id: string) => strin
     case 'tieClairvoyant':
       return (
         <div>
-          <p>Ничья: вы возьмёте верхнюю карту багажа. Перед этим можно сыграть Провидца.</p>
+          <p>Ничья: вы возьмёте верхнюю карту багажа.{priv.clairvoyant ? ' Перед этим можно сыграть Провидца.' : ''}</p>
           <div className="row okrow">
             {priv.clairvoyant && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Провидца</button>}{' '}
             <OkButton onClick={() => ctx.act({ type: 'ok' })} />
@@ -808,13 +808,14 @@ function ResellerAssign({ g, nm, act, priv }: Ctx & { priv: Any }) {
 
 function Clairvoyant({ act, priv }: Ctx & { priv: Any }) {
   const [order, setOrder] = useState<string[]>([]);
-  const deck: Any[] = priv.deck;
+  // Список по алфавиту, чтобы было легко найти нужный предмет.
+  const deck: Any[] = [...priv.deck].sort((a, b) => cardName(a.id).localeCompare(cardName(b.id), 'ru'));
   const count: number = priv.count;
   const idOf = (u: string) => deck.find((c) => c.uid === u)?.id;
   return (
     <div>
-      <p>Колода багажа сверху вниз. Выберите {count} карты: первая выбранная окажется сверху.</p>
-      <ol>
+      <p>Колода багажа (по алфавиту). Выберите {count} карты: первая выбранная окажется сверху.</p>
+      <ul>
         {deck.map((c) => (
           <li key={c.uid}>
             <label>
@@ -827,7 +828,7 @@ function Clairvoyant({ act, priv }: Ctx & { priv: Any }) {
             </label>
           </li>
         ))}
-      </ol>
+      </ul>
       <p>Сверху будут: {order.map((u) => cardName(idOf(u))).join(', ') || '—'}</p>
       <button disabled={order.length !== count} onClick={() => act({ type: 'choose', value: order })}>
         Положить сверху и перемешать остальное

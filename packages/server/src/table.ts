@@ -40,6 +40,10 @@ export interface TableView {
   deadline: number | null;
   /** Игра ждёт отключившихся (решение 6.7): кого и до какого момента. */
   waiting: { players: string[]; deadline: number } | null;
+  /** Пауза: кто поставил и когда она снимется сама. */
+  pause: { by: string; deadline: number } | null;
+  /** До какого момента этому игроку нельзя ставить новую паузу. */
+  pauseCooldown: number | null;
   serverNow: number;
 }
 
@@ -69,6 +73,10 @@ export const MAX_SPECTATORS = 20;
 export const MIN_PLAYERS = 3;
 /** Решение 6.7: сколько игра ждёт решения отключившегося игрока. */
 export const RECONNECT_WAIT_MS = 5 * 60 * 1000;
+/** Пауза длится до 5 минут. */
+export const PAUSE_MS = 5 * 60 * 1000;
+/** После паузы игрок 5 минут не может поставить новую. */
+export const PAUSE_COOLDOWN_MS = 5 * 60 * 1000;
 /** Пределы настройки таймеров, секунды. */
 export const TIMER_MIN = 5;
 export const TIMER_MAX = 600;
@@ -90,6 +98,13 @@ export class Table {
   /** Ожидание отключившихся: таймер и момент, когда партия прервётся. */
   waitDeadline: number | null = null;
   private waitTimer: unknown = null;
+  /** Пауза: всё стоит, таймеры заморожены. */
+  pause: { by: string; deadline: number } | null = null;
+  private pauseTimer: unknown = null;
+  /** Сколько оставалось таймеру решения, когда поставили паузу. */
+  private frozen: { timerId: number; ms: number } | null = null;
+  /** Когда каждому игроку снова можно ставить паузу. */
+  pauseCooldown = new Map<string, number>();
 
   constructor(private hooks: TableHooks) {}
 
@@ -223,6 +238,8 @@ export class Table {
     this.timersOn = !!timersOn;
     this.debug = !!debug;
     this.state = next;
+    this.endPause(false);
+    this.pauseCooldown.clear();
     if (prev === null) {
       // Порядок мест из движка становится порядком за столом.
       const order = this.state.players.map((p) => p.id);
@@ -284,11 +301,57 @@ export class Table {
 
   act(seatId: string, action: Action): string | null {
     if (!this.state) return 'Партия ещё не началась';
+    if (this.pause) return 'Партия на паузе';
     const r = applyAction(this.state, seatId, action);
     if (!r.ok) return r.error ?? 'Нельзя';
     this.state = r.state;
     this.syncTimer();
     return null;
+  }
+
+  /** Игрок ставит паузу на 5 минут: таймеры стоят, ходить нельзя. */
+  setPause(seatId: string): string | null {
+    const s = this.state;
+    if (!s || s.status !== 'playing') return 'Пауза возможна только во время партии';
+    if (!s.players.some((p) => p.id === seatId)) return 'Паузу ставят только игроки';
+    if (this.pause) return 'Партия уже на паузе';
+    const until = this.pauseCooldown.get(seatId) ?? 0;
+    const now = this.hooks.now();
+    if (until > now) return `Новую паузу можно поставить через ${Math.ceil((until - now) / 1000)} с`;
+    // Запоминаем, сколько оставалось текущему таймеру, и останавливаем его.
+    if (this.timer !== null && this.timerFor !== null && this.deadline !== null)
+      this.frozen = { timerId: this.timerFor, ms: Math.max(1000, this.deadline - now) };
+    this.clear();
+    this.clearWait();
+    this.pause = { by: seatId, deadline: now + PAUSE_MS };
+    this.pauseTimer = this.hooks.setTimer(() => {
+      this.pauseTimer = null;
+      this.endPause(true);
+      this.onTimeout();
+    }, PAUSE_MS);
+    return null;
+  }
+
+  /** Снять паузу раньше может только тот, кто её поставил. */
+  unpause(seatId: string): string | null {
+    if (!this.pause) return 'Партия не на паузе';
+    if (this.pause.by !== seatId) return 'Снять паузу может только тот, кто её поставил';
+    this.endPause(true);
+    return null;
+  }
+
+  private endPause(resume: boolean): void {
+    if (this.pauseTimer !== null) this.hooks.clearTimer(this.pauseTimer);
+    this.pauseTimer = null;
+    const p = this.pause;
+    this.pause = null;
+    if (!p) return;
+    if (!resume) {
+      this.frozen = null;
+      return;
+    }
+    this.pauseCooldown.set(p.by, this.hooks.now() + PAUSE_COOLDOWN_MS);
+    this.syncTimer();
   }
 
   /** Вызывается, когда истёк таймер. Возвращает true, если состояние изменилось. */
@@ -324,6 +387,11 @@ export class Table {
   }
 
   private syncTimer(): void {
+    if (this.pause) {
+      // На паузе всё стоит; таймеры запустятся заново, когда её снимут.
+      if (this.state?.status !== 'playing') this.endPause(false);
+      else return;
+    }
     const p = this.state?.status === 'playing' ? this.state.prompt : null;
     // Решение 6.7: нужно решение отключившегося — обычный таймер стоит, ждём до 5 минут.
     if (p && this.absent().length > 0) {
@@ -345,8 +413,10 @@ export class Table {
     }
     if (this.timerFor === p.timerId) return;
     this.clear();
-    const ms = this.state!.config.timers[p.timer] * 1000;
     const id = p.timerId;
+    // После паузы таймер продолжает с того места, где остановился.
+    const ms = this.frozen?.timerId === id ? this.frozen.ms : this.state!.config.timers[p.timer] * 1000;
+    this.frozen = null;
     this.timerFor = id;
     this.deadline = this.hooks.now() + ms;
     this.timer = this.hooks.setTimer(() => {
@@ -365,6 +435,7 @@ export class Table {
   dispose(): void {
     this.clear();
     this.clearWait();
+    this.endPause(false);
   }
 
   viewFor(seatId: string): TableView {
@@ -384,6 +455,8 @@ export class Table {
       game: !this.state ? null : inGame ? getPlayerView(this.state, seatId) : spectator ? getSpectatorView(this.state) : null,
       deadline: this.deadline,
       waiting: this.waitDeadline !== null ? { players: this.absent(), deadline: this.waitDeadline } : null,
+      pause: this.pause ? { ...this.pause } : null,
+      pauseCooldown: (this.pauseCooldown.get(seatId) ?? 0) > this.hooks.now() ? this.pauseCooldown.get(seatId)! : null,
       serverNow: this.hooks.now(),
     };
   }

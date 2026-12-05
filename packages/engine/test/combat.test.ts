@@ -57,6 +57,26 @@ describe('Стычка (спецификация 5)', () => {
     expect(s.prompt?.kind).toBe('turn');
   });
 
+  it('Провидец одноразовый: после розыгрыша на следующей ничьей его сыграть нельзя', () => {
+    let s = scenario({
+      players: [{ prof: 'clairvoyant', hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }],
+      deck: ['dagger', 'gloves', 'shotgun'],
+    });
+    s = attack(s, P(0), P(1));
+    s = okAll(okAll(s));
+    s = okAll(act(s, P(0), { type: 'playProfession' }));
+    s = act(s, P(0), { type: 'choose', value: s.deck.slice(0, 2).map((c) => c.uid) });
+    expect(pl(s, P(0)).profession.used).toBe(true);
+    // Ничья закончила ход; круг ходов, снова ход P0 и снова ничья.
+    for (let i = 0; i < 3; i++) s = okAll(act(s, s.currentPlayer, { type: 'endTurn' }));
+    expect(s.currentPlayer).toBe(P(0));
+    s = attack(s, P(0), P(1));
+    s = okAll(okAll(s));
+    expect(s.prompt?.kind).toBe('tieClairvoyant');
+    expect((s.prompt!.private[P(0)] as any).clairvoyant).toBe(false);
+    reject(s, P(0), { type: 'playProfession' }, 'нет доступного Провидца');
+  });
+
   it('ничья при пустой колоде — вопроса про Провидца нет', () => {
     let s = scenario({ players: [{ prof: 'clairvoyant', hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }], deck: [], deckExact: true });
     s = attack(s, P(0), P(1));

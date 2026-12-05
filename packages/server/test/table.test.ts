@@ -329,3 +329,70 @@ describe('стол: зрители (решения 9.1–9.2)', () => {
     expect(again).toMatchObject({ ok: true, spectator: { id: w.spectator.id } });
   });
 });
+
+describe('стол: пауза', () => {
+  const MIN5 = 5 * 60_000;
+
+  it('пауза замораживает таймер и действия; снимает только поставивший, таймер продолжается с остатка', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const cur = t.state!.currentPlayer;
+    const other = t.seats.find((s) => s.id !== cur)!.id;
+    c.advance(30_000);
+    expect(t.setPause(other)).toBeNull();
+    expect(t.viewFor(cur).pause).toEqual({ by: other, deadline: 1000 + 30_000 + MIN5 });
+    expect(t.deadline).toBeNull();
+    expect(t.act(cur, { type: 'endTurn' })).toMatch(/паузе/);
+    expect(t.setPause(cur)).toMatch(/уже на паузе/);
+    c.advance(2 * 60_000);
+    expect(t.state!.currentPlayer).toBe(cur);
+    expect(t.unpause(cur)).toMatch(/только тот/);
+    expect(t.unpause(other)).toBeNull();
+    expect(t.viewFor(cur).pause).toBeNull();
+    // Оставалось 60 секунд из 90.
+    expect(t.deadline).toBe(1000 + 30_000 + 2 * 60_000 + 60_000);
+    expect(t.act(cur, { type: 'endTurn' })).toBeNull();
+  });
+
+  it('пауза снимается сама через 5 минут; после неё у игрока кулдаун 5 минут', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const me = t.seats[0].id;
+    expect(t.setPause(me)).toBeNull();
+    c.advance(MIN5);
+    expect(t.pause).toBeNull();
+    expect(t.deadline).toBe(1000 + MIN5 + 90_000);
+    expect(t.viewFor(me).pauseCooldown).toBe(1000 + MIN5 + MIN5);
+    expect(t.setPause(me)).toMatch(/через/);
+    // Другой игрок может.
+    const other = t.seats[1].id;
+    expect(t.setPause(other)).toBeNull();
+    expect(t.unpause(other)).toBeNull();
+    c.advance(MIN5);
+    expect(t.setPause(me)).toBeNull();
+  });
+
+  it('паузу ставят только игроки и только во время партии', () => {
+    const { t } = table3();
+    expect(t.setPause(t.seats[0].id)).toMatch(/во время партии/);
+    t.start(t.host!, true);
+    const w = t.watch('Дина', 'd');
+    if (!w.ok) throw new Error();
+    expect(t.setPause(w.spectator.id)).toMatch(/только игроки/);
+  });
+
+  it('на паузе не ждут отключившихся; после снятия ожидание начинается', () => {
+    const { t, c } = table3();
+    t.start(t.host!, true);
+    const cur = t.state!.currentPlayer;
+    const other = t.seats.find((s) => s.id !== cur)!.id;
+    t.disconnect(cur);
+    expect(t.waitDeadline).not.toBeNull();
+    expect(t.setPause(other)).toBeNull();
+    expect(t.waitDeadline).toBeNull();
+    c.advance(MIN5);
+    // Пауза кончилась сама, ожидание отключившегося пошло заново.
+    expect(t.state!.status).toBe('playing');
+    expect(t.waitDeadline).toBe(1000 + MIN5 + MIN5);
+  });
+});

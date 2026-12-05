@@ -118,12 +118,14 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
   width: 40px; height: 56px; padding: 0;
 }
 .gcard.back.prof { background: repeating-linear-gradient(45deg, #2c4f7c 0 6px, #223f63 6px 12px); }
-.deck .gcard.back { width: 48px; height: 66px; }
+.deck .gcard.back, .deck .gcard.emptyslot { width: 48px; height: 66px; }
+/* Колода кончилась: пустое место без рубашки */
+.gcard.emptyslot { background: transparent; border: 2px dashed var(--muted); box-shadow: none; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; padding: 0; }
 .deck .gcard.sm.cat-victory { width: 48px; height: 66px; }
 /* Компьютер: колоды крупнее, число карт хорошо видно */
 .board:not(.phone) .decks { gap: 28px; }
 .board:not(.phone) .deck { font-size: 15px; gap: 4px; color: var(--ink); }
-.board:not(.phone) .deck .gcard.back, .board:not(.phone) .deck .gcard.sm.cat-victory { width: 76px; height: 106px; }
+.board:not(.phone) .deck .gcard.back, .board:not(.phone) .deck .gcard.emptyslot, .board:not(.phone) .deck .gcard.sm.cat-victory { width: 76px; height: 106px; }
 .board:not(.phone) .deckcount { font-size: 22px; color: var(--gold); }
 .board:not(.phone) .turnarrow { font-size: 30px; }
 
@@ -328,7 +330,7 @@ button { touch-action: manipulation; }
   .gcard.lg { width: 110px; height: 154px; }
   .gc-text { font-size: 9px; }
   .decks { gap: 10px; }
-  .deck .gcard.back, .deck .gcard.sm.cat-victory { width: 38px; height: 53px; }
+  .deck .gcard.back, .deck .gcard.emptyslot, .deck .gcard.sm.cat-victory { width: 38px; height: 53px; }
   .tableinfo .hint { font-size: 11px; }
   /* Рука: все карты видны сразу — принадлежность и профессия маленькими сверху, багаж во всю ширину без прокрутки */
   .mine-area { padding: 6px 4px 8px; margin: 8px -6px 0; }
@@ -421,3 +423,7 @@ button { touch-action: manipulation; }
 .avwrap { position: relative; flex: none; }
 .x2badge { position: absolute; left: -6px; top: -6px; background: #ffd43b; color: #2b1d00; font-weight: 800; font-size: 13px; line-height: 1; padding: 3px 5px; border-radius: 10px; border: 1px solid #7a5a00; box-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; }
 .board.phone .seat .x2badge { font-size: 9px; padding: 2px 3px; left: -4px; top: -4px; }
+
+/* Пауза */
+.pausebtn { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+.pausebar button { margin-left: 8px; }
