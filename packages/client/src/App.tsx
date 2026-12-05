@@ -97,6 +97,8 @@ function VoicePanel({ voice }: { voice: ReturnType<typeof useVoice> }) {
           title={
             v.failed.has(p.id)
               ? 'Связь с этим игроком не установилась: его сеть не пропускает звук напрямую'
+              : v.silent.has(p.id)
+                ? 'Связь есть, но звук от игрока не приходит. Пусть он выйдет из голоса и войдёт снова'
               : !p.talk
                 ? 'Зритель: только слушает'
                 : p.noMic
@@ -106,7 +108,7 @@ function VoicePanel({ voice }: { voice: ReturnType<typeof useVoice> }) {
                   : ''
           }
         >
-          {v.failed.has(p.id) ? '⚠ ' : !p.talk || p.noMic ? '👂 ' : p.muted ? '🚫 ' : v.speaking.has(p.id) ? '🔊 ' : ''}
+          {v.failed.has(p.id) || v.silent.has(p.id) ? '⚠ ' : !p.talk || p.noMic ? '👂 ' : p.muted ? '🚫 ' : v.speaking.has(p.id) ? '🔊 ' : ''}
           {p.name}
         </span>
       ))}
