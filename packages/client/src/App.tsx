@@ -33,7 +33,13 @@ export function App() {
         {t.view && <VoicePanel voice={voice} />}
       </header>
       {t.status === 'reconnecting' && (
-        <div className="error">Связь с сервером прервалась. Возвращаемся за стол… Ваше место ждёт вас 5 минут.</div>
+        <div className="overlay reconnecting">
+          <div className="reveal">
+            <div className="reveal-title">📡 Связь с сервером прервалась</div>
+            <p>Возвращаемся за стол… Ваше место ждёт вас 5 минут.</p>
+            <p className="hint">Окно закроется само, когда связь восстановится.</p>
+          </div>
+        </div>
       )}
       {t.error && (
         <div className="error" onClick={() => t.setError(null)}>
