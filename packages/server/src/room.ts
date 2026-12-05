@@ -31,10 +31,12 @@ interface VoiceMember {
 const VOICE_SIGNAL_MAX = 20000;
 
 /**
- * Серверы для установки прямой связи между браузерами. Можно заменить переменной окружения VOICE_ICE
- * (JSON-массив, например с платным TURN-сервером), без изменения кода.
+ * Серверы для установки связи между браузерами.
+ * VOICE_ICE — JSON-массив серверов целиком (заменяет список по умолчанию).
+ * VOICE_ICE_URL — ссылка, по которой сервис TURN (например, Metered) выдаёт свежие пароли посредника:
+ * сервер сам забирает их и добавляет к списку. Нужен игрокам за VPN и строгими сетями.
  */
-export const ICE_SERVERS: unknown[] = (() => {
+const STATIC_ICE: unknown[] = (() => {
   try {
     const v = process.env.VOICE_ICE ? JSON.parse(process.env.VOICE_ICE) : null;
     if (Array.isArray(v)) return v;
@@ -46,6 +48,37 @@ export const ICE_SERVERS: unknown[] = (() => {
     { urls: 'stun:stun.cloudflare.com:3478' },
   ];
 })();
+
+const ICE_URL = process.env.VOICE_ICE_URL?.trim() || '';
+const ICE_REFRESH_MS = 30 * 60 * 1000;
+let fetchedIce: unknown[] = [];
+let fetchedAt = 0;
+let fetching: Promise<void> | null = null;
+
+/** Забрать свежие пароли посредника, если их пора обновить. */
+export function refreshIce(): Promise<void> {
+  if (!ICE_URL || Date.now() - fetchedAt < ICE_REFRESH_MS) return Promise.resolve();
+  fetching ??= (async () => {
+    try {
+      const r = await fetch(ICE_URL, { signal: AbortSignal.timeout(5000) });
+      const v = await r.json();
+      const list = Array.isArray(v) ? v : Array.isArray(v?.iceServers) ? v.iceServers : null;
+      if (r.ok && list) {
+        fetchedIce = list;
+        fetchedAt = Date.now();
+      } else console.warn('VOICE_ICE_URL: неожиданный ответ', r.status);
+    } catch (e) {
+      console.warn('VOICE_ICE_URL: не удалось получить серверы', String(e));
+    } finally {
+      fetching = null;
+    }
+  })();
+  return fetching;
+}
+
+export function iceServers(): unknown[] {
+  return [...STATIC_ICE, ...fetchedIce];
+}
 
 export class KaretaRoom extends Room {
   maxClients = 40;
@@ -280,7 +313,8 @@ export class KaretaRoom extends Room {
     const name = this.who.get(client.sessionId)?.name ?? '';
     // Зрители только слушают (решение по голосовому чату).
     this.voice.set(p.id, { id: p.id, sid: client.sessionId, name, muted: false, talk: !p.spectator });
-    this.voiceBroadcast();
+    // Сначала получаем пароли посредника (если он настроен), потом рассылаем список.
+    void refreshIce().then(() => this.voiceBroadcast());
   }
 
   private voiceMember(client: Client): VoiceMember | null {
@@ -313,7 +347,7 @@ export class KaretaRoom extends Room {
     for (const c of this.clients) {
       const p = this.participant(c);
       const m = p ? this.voice.get(p.id) : undefined;
-      c.send('voice:peers', { you: m && m.sid === c.sessionId ? m.id : null, peers, iceServers: ICE_SERVERS });
+      c.send('voice:peers', { you: m && m.sid === c.sessionId ? m.id : null, peers, iceServers: iceServers() });
     }
   }
 
