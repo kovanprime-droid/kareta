@@ -39,7 +39,9 @@ export const ICE_SERVERS: unknown[] = (() => {
     const v = process.env.VOICE_ICE ? JSON.parse(process.env.VOICE_ICE) : null;
     if (Array.isArray(v)) return v;
   } catch {}
+  // Публичные STUN Google и Cloudflare из России не отвечают, поэтому первым идёт STUN Яндекса.
   return [
+    { urls: 'stun:stun.rtc.yandex.net:3478' },
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
     { urls: 'stun:stun.cloudflare.com:3478' },
   ];
