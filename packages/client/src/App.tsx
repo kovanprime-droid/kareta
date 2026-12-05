@@ -838,7 +838,14 @@ function Seat({
   const backs = Math.min(pl.handCount, compact ? 1 : 8);
   return (
     <div className={'seat' + (me ? ' me' : '') + (current ? ' current' : '') + (offline ? ' offline' : '')} style={style}>
-      <Avatar id={pl.characterId} shield={!!role && role.startsWith('🛡')} />
+      <div className="avwrap">
+        <Avatar id={pl.characterId} shield={!!role && role.startsWith('🛡')} />
+        {pl.isMagister && (
+          <span className="x2badge" title="Магистр: в стычке атака и защита ×2">
+            ×2
+          </span>
+        )}
+      </div>
       {!me && (
         <div className="seatprof" title={pl.profession ? undefined : 'Профессия скрыта'}>
           {pl.profession ? <GameCard id={pl.profession} prof size="sm" /> : <CardBack kind="profession" />}

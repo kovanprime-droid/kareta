@@ -408,3 +408,7 @@ button { touch-action: manipulation; }
 .imitally-who { text-align: center; font-weight: bold; }
 .imitally-who .avatar { width: 96px; height: 134px; margin: 0 auto 4px; }
 .imitally-note { flex-basis: 100%; text-align: center; }
+/* Магистр: удвоение атаки/защиты на аватарке */
+.avwrap { position: relative; flex: none; }
+.x2badge { position: absolute; left: -6px; top: -6px; background: #ffd43b; color: #2b1d00; font-weight: 800; font-size: 13px; line-height: 1; padding: 3px 5px; border-radius: 10px; border: 1px solid #7a5a00; box-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; }
+.board.phone .seat .x2badge { font-size: 9px; padding: 2px 3px; left: -4px; top: -4px; }
