@@ -672,7 +672,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
     );
   return (
     <div className="overlay" onClick={() => setShown(null)}>
-      <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
+      <div className={'reveal' + (e.cards ? ' withhand' : '')} onClick={(ev) => ev.stopPropagation()}>
         <div className="reveal-title">
           Вы узнали: <b>{nm(e.player)}</b>
         </div>
@@ -690,7 +690,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
             </div>
           )}
           {e.cards && (
-            <div>
+            <div className="reveal-hand">
               <div className="hint">багаж{e.hiddenOne ? ' (+1 спрятана Шкатулкой)' : ''}</div>
               <div className="handcards">
                 {e.cards.length ? e.cards.map((c: string, i: number) => <GameCard key={i} id={c} />) : <span className="hint">пусто</span>}

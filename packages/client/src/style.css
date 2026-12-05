@@ -334,8 +334,8 @@ button { touch-action: manipulation; }
   .mine-area { padding: 6px 4px 8px; margin: 8px -6px 0; }
   .myhand { flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
   .myaff, .myprof { display: flex; align-items: center; gap: 6px; padding-right: 0; border-right: none; flex: none; }
-  .myaff .gcard, .myprof .gcard { width: 34px; height: 48px; }
-  .myaff .hint, .myprof .hint { font-size: 11px; }
+  .myaff .gcard, .myprof .gcard { width: 58px; height: 81px; }
+  .myaff .hint, .myprof .hint { font-size: 12px; }
   .handcards { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; gap: 4px; justify-content: center; }
   .handcards .dragslot { flex: 0 0 clamp(44px, calc((100% - (var(--n, 1) - 1) * 4px) / var(--n, 1)), 76px); }
   .handcards .gcard { width: 100%; height: auto; aspect-ratio: 5 / 7; }
@@ -358,6 +358,13 @@ button { touch-action: manipulation; }
   .reveal-body { gap: 14px; }
   .reveal-body .gcard.lg, .reveal-body .gcard.hasart.lg { width: 120px; height: 168px; }
   .reveal .handcards { flex-wrap: wrap; justify-content: center; }
+  /* Чужой багаж (Грамота, победа в стычке): окно во весь экран, карты по три в ряд */
+  .reveal.withhand { width: 100%; padding: 12px 8px; }
+  .reveal.withhand .reveal-body { gap: 10px; }
+  .reveal-hand { flex: 1 1 100%; min-width: 0; }
+  .reveal .handcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+  .reveal .handcards .gcard { width: 100%; height: auto; aspect-ratio: 5 / 7; }
+  .reveal .handcards > .hint { grid-column: 1 / -1; }
   .orgname { font-size: 22px; padding: 10px 14px; }
   .rules { width: 100%; margin: 8px auto; padding: 14px 14px 20px; font-size: 14px; }
   .rules-cards > div { grid-template-columns: 1fr; gap: 2px; }
@@ -373,7 +380,9 @@ button { touch-action: manipulation; }
   /* всё в одну строку: места вширь много, а в высоту мало */
   .myhand { flex-wrap: nowrap; gap: 8px; }
   .myaff, .myprof { flex-direction: column; gap: 0; }
+  .myaff .gcard, .myprof .gcard { width: 50px; height: 70px; }
   .myaff .hint, .myprof .hint { font-size: 10px; }
+  .reveal .handcards { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .handcards { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-start; }
   .handcards .dragslot { flex: 0 1 56px; min-width: 0; }
 }
