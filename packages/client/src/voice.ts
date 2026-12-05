@@ -46,7 +46,12 @@ interface Link {
   gen?: number;
   packets: number;
   packetsAt: number;
+  /** Связь через посредника в обёртке TLS (запасной путь, если обычная зависла). */
+  tls: boolean;
 }
+
+/** Через сколько секунд зависшую связь пересобираем через посредника по TLS. */
+const RETRY_TLS_MS = 10000;
 
 /** Сколько секунд связь есть, а пакетов звука нет, прежде чем показать ⚠ «нет звука». */
 const SILENT_MS = 10000;
@@ -179,7 +184,7 @@ class VoiceSession {
         let link = this.links.get(from);
         if (desc.type === 'offer') {
           if (link) this.drop(from); // собеседник начал заново
-          link = this.link(from);
+          link = this.link(from, data.tls === true);
           await link.pc.setRemoteDescription(desc);
           this.addMic(link);
           await link.pc.setLocalDescription(await link.pc.createAnswer());
@@ -188,6 +193,14 @@ class VoiceSession {
           await link.pc.setRemoteDescription(desc);
         }
         if (link) for (const c of link.pending.splice(0)) await link.pc.addIceCandidate(c).catch(() => {});
+      } else if (data?.retry === 'tls') {
+        if (this.state.me < from) {
+          const l = this.links.get(from);
+          if (l && !l.tls) {
+            this.drop(from);
+            void this.offer(from, true).catch(() => this.blocked(from));
+          }
+        }
       } else if (data?.candidate) {
         const link = this.links.get(from);
         if (!link) return;
@@ -205,15 +218,38 @@ class VoiceSession {
     if (typeof RTCPeerConnection === 'undefined' || !this.links.has(id)) this.set({ error: BLOCKED });
   }
 
-  private async offer(id: string) {
-    const link = this.link(id);
+  private async offer(id: string, tls = false) {
+    const link = this.link(id, tls);
     this.addMic(link);
     if (!link.sentTrack) link.pc.addTransceiver('audio', { direction: 'recvonly' });
     try {
       await link.pc.setLocalDescription(await link.pc.createOffer());
-      this.send('voice:signal', { to: id, data: { sdp: link.pc.localDescription!.toJSON() } });
+      this.send('voice:signal', { to: id, data: { sdp: link.pc.localDescription!.toJSON(), tls } });
     } catch {
       this.markFailed(id, true);
+    }
+  }
+
+  /** Серверы посредника, работающие поверх TLS/TCP: в них блокировка не видит голосовую связь. */
+  private tlsIce(): RTCIceServer[] {
+    const pick = (re: RegExp) =>
+      this.ice
+        .map((s) => ({ ...s, urls: ([] as string[]).concat(s.urls).filter((u) => re.test(u)) }))
+        .filter((s) => s.urls.length > 0);
+    const tls = pick(/^turns:/);
+    return tls.length ? tls : pick(/^turn:.*transport=tcp/);
+  }
+
+  /** Связь не поднялась: пересобираем через посредника по TLS. Решает тот, кто начинал связь. */
+  private retryTls(id: string) {
+    const l = this.links.get(id);
+    if (!l || l.tls || !this.tlsIce().length || !this.state.me) return;
+    if (this.state.me < id) {
+      this.drop(id);
+      void this.offer(id, true).catch(() => this.blocked(id));
+    } else {
+      l.tls = true; // ждём новое предложение и второй раз не просим
+      this.send('voice:signal', { to: id, data: { retry: 'tls' } });
     }
   }
 
@@ -223,10 +259,10 @@ class VoiceSession {
     link.sentTrack = true;
   }
 
-  private link(id: string): Link {
-    const pc = new RTCPeerConnection({ iceServers: this.ice });
+  private link(id: string, tls = false): Link {
+    const pc = new RTCPeerConnection(tls ? { iceServers: this.tlsIce(), iceTransportPolicy: 'relay' } : { iceServers: this.ice });
     const gen = this.state.peers.find((p) => p.id === id)?.gen;
-    const link: Link = { pc, pending: [], audio: null, level: null, sentTrack: false, since: Date.now(), gen, packets: 0, packetsAt: Date.now() };
+    const link: Link = { pc, pending: [], audio: null, level: null, sentTrack: false, since: Date.now(), gen, packets: 0, packetsAt: Date.now(), tls };
     this.links.set(id, link);
     pc.onicecandidate = (e) => {
       if (e.candidate) this.send('voice:signal', { to: id, data: { candidate: e.candidate.toJSON() } });
@@ -328,6 +364,10 @@ class VoiceSession {
       if (!(p.talk && !p.noMic) && !iTalk) continue; // двум слушателям связь не нужна
       const l = this.links.get(p.id);
       const start = l ? l.since : (this.seen.get(p.id) ?? now);
+      if (l && !l.tls && l.pc.connectionState !== 'connected' && now - start > RETRY_TLS_MS) {
+        this.retryTls(p.id);
+        continue;
+      }
       if (l?.pc.connectionState !== 'connected' && now - start > CONNECT_WAIT_MS) this.markFailed(p.id, true);
     }
     const old = this.state.speaking;
