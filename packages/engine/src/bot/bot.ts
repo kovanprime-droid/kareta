@@ -420,10 +420,11 @@ export class Bot {
     // Ценности предметов — по таблице автора (решения от 06.12):
     // чужие победные отдаём в последнюю очередь, пока не уверены, что у команды их 3+; свой победный — без раздумий.
     const deny = org === this.myOrg && this.teamEnemyItems(v) >= 3 ? 1.5 : 9.5;
-    if (VICTORY[id]) return VICTORY[id] === org ? 8 : deny;
+    // Автор: свой победный по ценности ниже всех боевых предметов.
+    if (VICTORY[id]) return VICTORY[id] === org ? 4 : deny;
     if (BAGS[id]) {
       // Сумка — ценнейший предмет: набирать багаж быстрее противника — основа основ.
-      if (deck === 0) return BAGS[id] === org ? 10 : deny;
+      if (deck === 0) return BAGS[id] === org ? 4 : deny;
       // Если есть выбор, себе оставляем Сумку противника.
       return BAGS[id] === org ? 9 : 9.3;
     }
