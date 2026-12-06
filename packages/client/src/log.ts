@@ -2,7 +2,7 @@ import { cardName, orgName, profName, sideName } from './names';
 
 type E = Record<string, any>;
 /** В журнале сумки всегда без буквы: по ней видно, во что сумка превратится. */
-const logCard = (id: string) => (id === 'bag_a' || id === 'bag_b' ? 'Сумка' : cardName(id));
+const logCard = (id: string) => (id === 'bag_a' || id === 'bag_b' || id === 'bag_blank' ? 'Сумка' : cardName(id));
 const REASONS: Record<string, string> = {
   declared: 'победа объявлена верно',
   declarerHasNoItem: 'у объявившего нет своего победного предмета',

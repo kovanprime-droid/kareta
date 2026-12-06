@@ -237,6 +237,16 @@ describe('Обменные свойства', () => {
     expect(lastLog(s3, 'tradeEffect')).toMatchObject({ card: 'privilege', player: P(1) });
   });
 
+  it('Сумка в общем журнале без вида: bag_blank вместо Ключа/Кубка', () => {
+    for (const bag of ['bag_a', 'bag_b']) {
+      let s = tradeAndUse(bag, 'dagger');
+      expect(s.prompt?.kind).toBe('tradeEffect');
+      s = act(s, P(0), { type: 'choose', value: { use: true } });
+      expect(lastLog(s, 'tradeEffect')).toMatchObject({ card: 'bag_blank', player: P(0) });
+      expect(JSON.stringify(s.log)).not.toContain(`"${bag}"`);
+    }
+  });
+
   it('решение о свойстве получает свой таймер, а не остаток окна реакции', () => {
     const before = (() => {
       let s = scenario({ players: [{ hand: ['bag_a', 'net'] }, { hand: ['coat', 'whip'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
