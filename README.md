@@ -45,6 +45,30 @@
   Талмудом с союзником «закрывать» использованную сильную профессию, победу объявлять только наверняка.
 - Прогоны: `test/botplay.test.ts` (`BOT_GAMES=100 npm test -w @kareta/engine` — больше партий).
 
+## Записи партий (для разбора и обучения ботов)
+
+- Каждая партия только живых людей (без ботов) в конце (или при закрытии стола посреди партии) сохраняется в Supabase, таблица `game_records`:
+  начальное состояние, все действия по порядку (с пометкой «бот»/«таймаут»), итоговое состояние с журналом и руками всех.
+  По записи партия воспроизводится движком шаг за шагом (см. `replay` в `packages/server/test/bots.test.ts`).
+- Переменные окружения сервера: `SUPABASE_URL`, `SUPABASE_KEY` (секретный ключ проекта), `RECORDS_KEY` (пароль выгрузки).
+  Без них записи не сохраняются, игра работает как обычно.
+- Выгрузка: `https://…/records?key=RECORDS_KEY&limit=50` — файл JSON с последними записями.
+- Таблица в Supabase (SQL Editor):
+
+```sql
+create table public.game_records (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  players int,
+  bots int,
+  finished boolean,
+  winner text,
+  reason text,
+  record jsonb not null
+);
+alter table public.game_records enable row level security;
+```
+
 ## Как поиграть локально
 
 ```

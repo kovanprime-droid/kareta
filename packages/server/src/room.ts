@@ -2,6 +2,7 @@ import { Room, Client } from '@colyseus/core';
 import { randomInt, randomUUID } from 'node:crypto';
 import { RECONNECT_WAIT_MS, Table } from './table.ts';
 import type { DebugStart } from './table.ts';
+import { saveRecord } from './records.ts';
 
 /** Код закрытия, когда место за столом заняла другая вкладка того же игрока. */
 export const CLOSE_REPLACED = 4100;
@@ -109,6 +110,7 @@ export class KaretaRoom extends Room {
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
       debugKey: process.env.DEBUG_KEY?.trim() || undefined,
+      saveRecord: (rec) => void saveRecord(rec),
     });
     this.table.onTimeout = () => this.pushViews();
 

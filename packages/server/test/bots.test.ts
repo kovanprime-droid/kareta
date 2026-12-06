@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { abandonGame, applyAction, applyTimeout } from '@kareta/engine';
+import type { GameState } from '@kareta/engine';
 import { Table } from '../src/table.ts';
+import type { GameRecord } from '../src/table.ts';
+
+/** Воспроизвести партию по записи. */
+function replay(rec: GameRecord): GameState {
+  let s = rec.initial;
+  for (const x of rec.actions) {
+    if ('p' in x) {
+      const r = applyAction(s, x.p, x.a);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    } else if ('timeout' in x) s = applyTimeout(s);
+    else s = abandonGame(s, x.abandon);
+  }
+  return s;
+}
 
 function fakeClock() {
   let now = 1000;
@@ -81,4 +98,48 @@ describe('боты за столом', () => {
     expect(types.has('attack') && types.has('tradeDone')).toBe(true);
     if (t.state!.status === 'finished') expect(t.state!.result?.reason).toBe('declared');
   }, 120_000);
+
+  it('запись партии людей: сохраняется в конце и по ней партия воспроизводится до того же итога', () => {
+    const c = fakeClock();
+    const saved: GameRecord[] = [];
+    const t = new Table({ ...c.hooks, saveRecord: (r) => saved.push(r) });
+    for (const n of ['Аня', 'Боря', 'Вова', 'Гена']) t.join(n, n);
+    t.setTimers(t.host!, { turn: 5, tradeResponse: 5, support: 5, reaction: 5, choice: 5 });
+    t.start(t.host!, true);
+    // Люди ходят как придётся: часть ходов — атаки и обмены, остальное — по таймауту.
+    let ticks = 0;
+    while (t.state!.status === 'playing' && ticks < 3000) {
+      const s = t.state!;
+      const pr = s.prompt!;
+      const pid = pr.players[0];
+      const priv: any = pr.private[pid] ?? {};
+      if (pr.kind === 'turn' && priv.mainActions?.includes('attack') && ticks % 3 === 0) {
+        const target = s.players.find((p) => p.id !== pid)!.id;
+        t.act(pid, { type: 'attack', target });
+      } else c.advance(5000);
+      ticks++;
+    }
+    t.dispose(); // стол закрылся посреди партии — запись всё равно сохраняется
+    expect(saved).toHaveLength(1);
+    const rec = saved[0];
+    expect(rec.seats.every((s) => !s.bot)).toBe(true);
+    expect(rec.actions.some((x) => 'p' in x)).toBe(true);
+    expect(rec.actions.some((x) => 'timeout' in x)).toBe(true);
+    const s = replay(JSON.parse(JSON.stringify(rec)));
+    expect(s.log).toEqual(rec.final!.log);
+    expect(s.status).toBe(rec.final!.status);
+  }, 120_000);
+
+  it('партия с ботами не записывается', () => {
+    const c = fakeClock();
+    const saved: GameRecord[] = [];
+    const t = new Table({ ...c.hooks, saveRecord: (r) => saved.push(r) });
+    t.join('Аня', 'a');
+    t.join('Боря', 'b');
+    t.addBot(t.host!);
+    t.start(t.host!, true);
+    for (let i = 0; i < 200; i++) c.advance(1000);
+    t.dispose();
+    expect(saved).toHaveLength(0);
+  });
 });
