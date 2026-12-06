@@ -46,6 +46,9 @@ export function setDeclareTemper(x: number): void {
   DECLARE_TEMPER = x;
 }
 
+/** Называть ли при объявлении предметы, виденные у союзников. */
+const ALLY_ITEMS = false;
+
 const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
 const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
 const OWN_TURN = new Set(['unemployed', 'bureaucrat', 'thief', 'parliamentarian', 'clairvoyant', 'revolutionary', 'strategist', 'philosopher', 'spy']);
@@ -414,54 +417,67 @@ export class Bot {
   /** Ценность карты для игрока организации org (положительная — хорошо иметь). */
   private value(id: string, org: Org, v: PlayerView, holderItems = 1): number {
     const deck = v.deckCount;
-    // Автор: предельно важно держать в команде 2 победных предмета противника (лучше предмет + Сумку) —
-    // тогда противник не объявит победу. Свыше двух они балласт.
-    const deny = org === this.myOrg && this.teamEnemyItems(v) >= 2 ? 1.5 : 7;
-    if (VICTORY[id]) return VICTORY[id] === org ? 10 : deny;
+    // Ценности предметов — по таблице автора (решения от 06.12):
+    // чужие победные отдаём в последнюю очередь, пока не уверены, что у команды их 3+; свой победный — без раздумий.
+    const deny = org === this.myOrg && this.teamEnemyItems(v) >= 3 ? 1.5 : 9.5;
+    // Автор: свой победный по ценности ниже всех боевых предметов.
+    if (VICTORY[id]) return VICTORY[id] === org ? 4 : deny;
     if (BAGS[id]) {
-      if (deck === 0) return BAGS[id] === org ? 10 : deny;
-      return BAGS[id] === org ? 3 + Math.max(0, 5 - deck / 3) : deny * 0.9;
+      // Сумка — ценнейший предмет: набирать багаж быстрее противника — основа основ.
+      if (deck === 0) return BAGS[id] === org ? 4 : deny;
+      // Если есть выбор, себе оставляем Сумку противника.
+      return BAGS[id] === org ? 9 : 9.3;
     }
+    const early = deck > 12;
     switch (id) {
-      case 'black_pearl':
-        return -8;
-      case 'corrosion':
-        return holderItems > 0 ? -6 : -3;
-      case 'shackles':
-        return -3;
-      case 'contract':
-        return -1;
-      case 'lock':
-        return -2;
-      case 'broken_mirror':
-        return -0.5;
+      // Боевые: одноразовые ценнее, затем Кольцо с ядом, затем Кинжал и Перчатки, затем Хлыст и Метательные ножи.
+      case 'shotgun':
+      case 'weather_vane':
+      case 'net':
+      case 'rum': // автор: Ром — одноразовый, как остальные одноразовые
+        return 6;
+      case 'poison_ring':
+        return 5.5;
+      case 'dagger':
+      case 'gloves':
+        return 5;
+      case 'whip':
+      case 'throwing_knives':
+        return 4.5;
+      // Смена профессии (своей слабой/использованной или союзника) — второй приоритет после Сумки.
+      case 'coat':
+      case 'chaplet':
+      case 'tome':
+        return 5;
+      // Компас: несколько ходов подряд, оттянуть атаку опасного противника, передать ход себе/союзнику.
+      case 'compass':
+        return 5.5;
       case 'will':
         return 2.5;
       case 'casket':
         return 2;
-      case 'bribe':
-        return 0.5;
-      case 'shotgun':
-        return 3;
-      case 'dagger':
-      case 'gloves':
-      case 'poison_ring':
-      case 'weather_vane':
-      case 'net':
-      case 'rum':
-        return 2.2;
-      case 'throwing_knives':
-      case 'whip':
-        return 1.8;
+      // Можно смело отдавать; Зеркало чуть ценнее в начале игры (и в паре с Сумкой).
+      case 'mirror':
+        return (early ? 1.5 : 0.5) + (v.me!.hand.some((c) => BAGS[c.id]) ? 2 : 0);
       case 'monocle':
       case 'privilege':
-        return 2;
       case 'hammer':
-        return 1.2;
-      case 'mirror':
-      case 'coat':
-      case 'tome':
-        return 1;
+      case 'brick':
+        return 0.5;
+      // Негативные — смело отдаём, в первую очередь Взятку и Договор.
+      case 'bribe':
+      case 'contract':
+        return -6;
+      case 'black_pearl':
+        return -5;
+      case 'corrosion':
+        return holderItems > 0 ? -5 : -4;
+      case 'shackles':
+        return -4;
+      case 'broken_mirror':
+        return -3.5;
+      case 'lock':
+        return -2;
       default:
         return 0.5;
     }
@@ -649,7 +665,8 @@ export class Bot {
           continue;
         }
         // Предмет союзника называем, только если почти уверены, что он всё ещё у него.
-        if (k.p >= 0.97) cands.push({ holder: a, p: k.p * (1 - 0.6 * corr) });
+        // Прогоны: сведения о чужой руке устаревают незаметно — объявляем только по своим предметам.
+        if (ALLY_ITEMS && k.p >= 0.97) cands.push({ holder: a, p: k.p * (1 - 0.6 * corr) });
       }
     }
     cands.sort((x, y) => y.p - x.p);
@@ -836,6 +853,21 @@ export class Bot {
     return p.professionRevealed && !!p.profession && profDef(p.profession).oncePerGame && (PROF_RANK[p.profession] ?? 0) >= 5 && this.usedProf.has(t);
   }
 
+  /** Моя профессия слабая или уже использована (её стоит сменить). */
+  private myProfWeak(v: PlayerView): boolean {
+    const p = v.me!.profession;
+    if (profDef(p.id).oncePerGame && p.used) return true;
+    return (PROF_RANK[p.id] ?? 3) < 4;
+  }
+
+  /** У игрока открытая слабая или использованная профессия. */
+  private theirProfWeak(v: PlayerView, t: PlayerId): boolean {
+    const p = v.players.find((x) => x.id === t)!;
+    if (!p.professionRevealed || !p.profession) return false;
+    if (profDef(p.profession).oncePerGame && this.usedProf.has(t)) return true;
+    return (PROF_RANK[p.profession] ?? 3) < 4;
+  }
+
   /** Принадлежность игрока известна наверняка (видел сам или выведено). */
   private hardKnown(p: PlayerId): boolean {
     const x = this.b!.hardProb((h) => this.b!.org(h, p) === this.myOrg);
@@ -868,7 +900,19 @@ export class Bot {
         // Обменные свойства, которые сыграю я: Монокль — узнать принадлежность, Грамота — руку.
         if (c.id === 'monocle') s += 6 * this.uncertainty(p);
         if (c.id === 'privilege') s += 2 + (pA > 0.7 ? 2 : 0) + 2 * this.uncertainty(p);
-        if (BAGS[c.id] && v.deckCount > 0) s += 1; // Сумка даёт добрать карту
+        if (BAGS[c.id] && v.deckCount > 0) {
+          // Сумка даёт мне добрать карту; отдать её союзнику — первый приоритет (автор).
+          s += 1 + 6 * Math.max(0, pA - 0.5) * 2;
+          // Негласное правило: не оставляем противника без Сумки, пока в колоде 5+ карт.
+          // Обе Сумки у меня — отдаю противнику Сумку своей организации, Сумку противника оставляю себе.
+          const bothMine = hand.filter((x) => BAGS[x.id]).length >= 2;
+          if (bothMine && v.deckCount >= 5) s += BAGS[c.id] === this.myOrg ? (1 - pA) * 25 : -10;
+        }
+        // Куртка: сменить свою слабую или использованную профессию; Чётки — помочь в этом союзнику.
+        if (c.id === 'coat' && this.myProfWeak(v)) s += 4;
+        // Своя профессия хорошая — Куртку можно передать союзнику (свою не меняю), пусть он сменит свою.
+        else if (c.id === 'coat' && pA > 0.85) s += 3;
+        if (c.id === 'chaplet' && pA > 0.85 && this.theirProfWeak(v, p)) s += 4;
         // Ожидаемый ответ: союзник с одним своим предметом может прислать его мне.
         // Собирающий просит предметы у союзников (предлагает им ненужную карту).
         if (col === this.id && pA > 0.85 && !VICTORY[c.id] && this.value(c.id, this.myOrg, v) < 3)
@@ -980,7 +1024,8 @@ export class Bot {
         use = myRank < 4;
         break;
       case 'chaplet':
-        use = pA < 0.4;
+        // Чётки — помочь союзнику сменить слабую или использованную профессию.
+        use = pA > 0.75 && this.theirProfWeak(v, target);
         break;
       case 'tome':
         if (pA > 0.85 && (this.usedStrong(v) || this.theirUsedStrong(v, target))) {
@@ -1004,9 +1049,17 @@ export class Bot {
         use = Math.max(this.pAlly(next), this.pAlly(prev)) > 0.6;
         break;
       }
-      case 'compass':
-        use = false;
+      case 'compass': {
+        // Развернуть ход, если так следующим ходит союзник (или я), а не вероятный противник.
+        const n = v.players.length;
+        const i = v.players.findIndex((p) => p.id === v.currentPlayer);
+        const at = (k: number) => v.players[(((i + k) % n) + n) % n].id;
+        const pa = (p: PlayerId) => (p === this.id ? 1 : this.pAlly(p));
+        const nextNow = at(v.direction);
+        const nextRev = at(-v.direction);
+        use = pa(nextRev) - pa(nextNow) > 0.35;
         break;
+      }
     }
     return { type: 'choose', value: { use, dir } };
   }
