@@ -224,12 +224,25 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
       <ul>
         {v.seats.map((s) => (
           <li key={s.id}>
+            {s.bot && '🤖 '}
             {s.name}
             {s.id === v.you && ' (вы)'}
             {s.id === v.host && ' — хозяин стола'}
+            {s.bot && isHost && (
+              <button className="botremove" title="Убрать бота" onClick={() => send('removeBot', { id: s.id })}>
+                ✕
+              </button>
+            )}
           </li>
         ))}
       </ul>
+      {isHost && (
+        <p>
+          <button disabled={n >= 8} onClick={() => send('addBot')}>
+            🤖 Добавить бота
+          </button>
+        </p>
+      )}
       <Spectators v={v} />
       {isHost ? (
         <>

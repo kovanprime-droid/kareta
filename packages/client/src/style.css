@@ -431,3 +431,9 @@ button { touch-action: manipulation; }
 /* Телефон: без подписей «принадлежность» и «открыта/скрыта, использована» под своими картами */
 .board.phone .myaff .hint, .board.phone .myprof .hint { display: none; }
 .overlay.reconnecting { z-index: 60; }
+
+.botremove {
+  margin-left: 8px;
+  padding: 0 6px;
+  font-size: 12px;
+}

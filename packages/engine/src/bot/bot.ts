@@ -1,0 +1,1363 @@
+// Бот: играет за одно место, видит только PlayerView своего игрока (то же, что видел бы человек),
+// отвечает теми же действиями, что и люди. Никакой скрытой информации о чужих руках и командах.
+import { BAGS, LUGGAGE, profDef, VICTORY } from '../data';
+import type { Action, LogEntry, Org, PlayerId } from '../types';
+import type { PlayerView } from '../view';
+import { Beliefs, other } from './beliefs';
+import { ItemTracker } from './items';
+
+export interface BotOptions {
+  /** Для детерминированных прогонов. */
+  seed?: number;
+  /** Насколько бот должен быть уверен в победе, чтобы объявить её (0..1). */
+  declareConfidence?: number;
+}
+
+/** Сила свидетельств «эти двое в одной команде». >1 — за, <1 — против. */
+export const EV: Record<string, number> = {
+  support: 2.4,
+  supportAgainst: 0.5,
+  attack: 0.8, // Автор: в начале все нападают на всех ради ничьей — атака мало что говорит
+  tradeOffer: 1.05,
+  // Автор: отказ в обмене — не показатель (хороший обмен примут и от противника).
+  tradeRefused: 1,
+  badAnswer: 0.85,
+  // Прогоны показали: выбор карты для передачи — шумный сигнал (часто его диктуют правила), поэтому слабый.
+  gaveMyItem: 1.3,
+  gaveEnemyItem: 1,
+  gaveBad: 1,
+  gaveBribe: 1,
+  netTarget: 0.4,
+  hypnoTarget: 0.5,
+  leaderTarget: 0.6,
+  rum: 0.6,
+  thief: 0.7,
+  bureaucrat: 0.7,
+  poisonFor: 4,
+  poisonAgainst: 0.3,
+  doctorFor: 2,
+  priestFor: 1.8,
+  quietFullFor: 1.3,
+};
+
+/** Насколько осторожно считать вероятности при объявлении победы. */
+export let DECLARE_TEMPER = 0.5;
+export function setDeclareTemper(x: number): void {
+  DECLARE_TEMPER = x;
+}
+
+const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
+const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
+const OWN_TURN = new Set(['unemployed', 'bureaucrat', 'thief', 'parliamentarian', 'clairvoyant', 'revolutionary', 'strategist', 'philosopher', 'spy']);
+/** Насколько профессия полезна в руках (для Безработного, Талмуда и т.п.). */
+const PROF_RANK: Record<string, number> = {
+  poison_mixer: 9,
+  doctor: 7,
+  spy: 8,
+  thug: 6,
+  grand_master: 6,
+  bodyguard: 5,
+  duelist: 6,
+  hypnotist: 6,
+  leader: 5,
+  illusionist: 5,
+  priest: 5,
+  thief: 6,
+  clairvoyant: 5,
+  revolutionary: 4,
+  diplomat: 6,
+  marauder: 4,
+  reseller: 4,
+  scientist: 4,
+  insurer: 4,
+  bureaucrat: 3,
+  parliamentarian: 3,
+  unemployed: 3,
+  strategist: 2,
+  philosopher: 1,
+  imitator: 3,
+};
+
+function makeRng(seed: number) {
+  let x = seed | 0;
+  return () => {
+    x = (x + 0x6d2b79f5) | 0;
+    let t = Math.imul(x ^ (x >>> 15), x | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type Card = { uid: string; id: string };
+
+export class Bot {
+  readonly id: PlayerId;
+  private opts: Required<BotOptions>;
+  private rng: () => number;
+  private b: Beliefs | null = null;
+  private items = new ItemTracker();
+  private lastN = 0;
+  /** Профессии, которые бот знает у других (видел при победе в стычке). */
+  private profKnown = new Map<PlayerId, string>();
+  /** Отложенный эффект Стратега/Философа (ждём, не отменит ли Ром). */
+  private pendingProf: { id: string; player: PlayerId; target?: PlayerId } | null = null;
+  /** Текущая стычка (по общему журналу). */
+  private combat: { att: PlayerId; def: PlayerId; totals?: { att: number; def: number } } | null = null;
+  /** Текущий обмен (по общему журналу). */
+  private trade: { from: PlayerId; to: PlayerId } | null = null;
+  /** Что бот отдаёт в текущем обмене. */
+  private myTradeCard: { id: string; partner: PlayerId } | null = null;
+  /** Что бот видел в колоде (Провидец). */
+  private deckSeen: string[] | null = null;
+  /** Сколько раз кто отказал боту в обмене. */
+  private refusals = new Map<PlayerId, number>();
+  /** Чтобы не повторять одно и то же: кому что предлагал. */
+  private offered = new Map<string, number>();
+  private lastAttackTurn = new Map<PlayerId, number>();
+  private hands = new Map<PlayerId, number>();
+  /** Кто уже сыграл свою профессию «раз за игру». */
+  private usedProf = new Set<PlayerId>();
+  private view: PlayerView | null = null;
+
+  constructor(id: PlayerId, opts: BotOptions = {}) {
+    this.id = id;
+    this.opts = { seed: opts.seed ?? 1, declareConfidence: opts.declareConfidence ?? 0.95 };
+    this.rng = makeRng(this.opts.seed);
+  }
+
+  // ---------------------------------------------------------------- наблюдение
+
+  private observe(v: PlayerView): void {
+    if (!v.me) return;
+    this.view = v;
+    const ids = v.players.map((p) => p.id);
+    if (!this.b) this.b = new Beliefs(ids, this.id, v.me.affiliation as Org);
+    for (const p of v.players) this.hands.set(p.id, p.handCount);
+    const entries = [...v.log, ...v.privateLog].filter((e) => e.n > this.lastN).sort((a, b) => a.n - b.n);
+    for (const e of entries) {
+      this.resolvePending(e);
+      this.onEntry(e, v);
+      this.lastN = Math.max(this.lastN, e.n);
+    }
+    // Окно Рома закрылось без отмены — эффект состоялся.
+    const pr = v.prompt;
+    if (this.pendingProf && !(pr && pr.kind === 'window' && (pr.public as any).window === 'rum')) this.applyPending(v);
+    // Своя принадлежность могла смениться (Стратег/Философ) — сверяемся.
+    if (this.b.myOrg !== v.me.affiliation) this.b.reset(v.me.affiliation as Org);
+    if (v.table.revealed && v.table.org) this.b.knowTable(v.table.org as Org);
+  }
+
+  private resolvePending(e: LogEntry): void {
+    if (!this.pendingProf) return;
+    if (e.type === 'rum' && e.target === this.pendingProf.player && e.cancels === this.pendingProf.id) {
+      this.pendingProf = null;
+    }
+  }
+
+  private applyPending(v: PlayerView): void {
+    const pp = this.pendingProf!;
+    this.pendingProf = null;
+    if (pp.id === 'strategist' && pp.target) {
+      const involved = pp.player === this.id || pp.target === this.id;
+      if (!involved) this.b!.swap(pp.player, pp.target);
+    }
+    void v;
+  }
+
+  private onEntry(e: LogEntry, v: PlayerView): void {
+    const b = this.b!;
+    const me = this.id;
+    const P = (x: unknown) => x as PlayerId;
+    switch (e.type) {
+      // ---------- общий журнал
+      case 'attack':
+        this.combat = { att: P(e.attacker), def: P(e.defender) };
+        b.sameTeam(P(e.attacker), P(e.defender), EV.attack);
+        this.lastAttackTurn.set(P(e.attacker), e.turn);
+        break;
+      case 'combatTotals':
+        if (this.combat) this.combat.totals = { att: e.att as number, def: e.def as number };
+        break;
+      case 'combatEnd':
+        this.combat = null;
+        break;
+      case 'support': {
+        const c = this.combat;
+        if (!c || e.side === 'none') break;
+        const pl = P(e.player);
+        const mine = e.side === 'att' ? c.att : c.def;
+        const theirs = e.side === 'att' ? c.def : c.att;
+        if (pl === me) break;
+        b.sameTeam(pl, mine, EV.support);
+        b.sameTeam(pl, theirs, EV.supportAgainst);
+        break;
+      }
+      case 'quietFull':
+        break;
+      case 'tradeOffer':
+        this.trade = { from: P(e.from), to: P(e.to) };
+        if (e.from !== me && e.to !== me) b.sameTeam(P(e.from), P(e.to), EV.tradeOffer);
+        break;
+      case 'tradeRefused':
+        this.trade = null;
+        this.myTradeCard = null;
+        if (e.from === me) this.refusals.set(P(e.to), (this.refusals.get(P(e.to)) ?? 0) + 1);
+        if (e.to !== me) b.sameTeam(P(e.from), P(e.to), EV.tradeRefused);
+        break;
+      case 'tradeDone': {
+        const from = P(e.from);
+        const to = P(e.to);
+        const res = e.reseller ? P(e.reseller) : null;
+        for (const x of [from, to, ...(res ? [res] : [])]) {
+          if (x === me) continue;
+          // Карту, которую бот получил от партнёра, он знает (received); прочие — неизвестны.
+          const direct = !res && (from === me || to === me);
+          if (!direct) this.items.lostUnknown(x, (this.hands.get(x) ?? 3) + 1);
+        }
+        if (this.myTradeCard && !res && (from === me || to === me)) this.items.gained(this.myTradeCard.partner, this.myTradeCard.id);
+        this.myTradeCard = null;
+        this.trade = null;
+        break;
+      }
+      case 'professionChanged':
+        this.usedProf.delete(P(e.player));
+        break;
+      case 'tradeEffect':
+        if (e.card === 'tome' || e.card === 'brick' || e.card === 'coat' || e.card === 'chaplet') {
+          this.usedProf.delete(P(e.player));
+          this.usedProf.delete(P(e.target));
+        }
+        // Обменное свойство раскрывает карту: она теперь у получателя.
+        if (e.target !== me) this.items.gained(P(e.target), e.card as string);
+        break;
+      case 'combatItem': {
+        const pl = P(e.player);
+        if (e.card === 'net' && e.target) b.sameTeam(pl, P(e.target), EV.netTarget);
+        if (pl !== me && !RETURNS.has(e.card as string)) this.items.gained(pl, e.card as string);
+        break;
+      }
+      case 'profession': {
+        const pl = P(e.player);
+        const id = e.profession as string;
+        this.profKnown.set(pl, id);
+        if (profDef(id).oncePerGame) this.usedProf.add(pl);
+        const t = e.target ? P(e.target) : null;
+        if (pl === me) break;
+        switch (id) {
+          case 'hypnotist':
+            if (t) b.sameTeam(pl, t, EV.hypnoTarget);
+            break;
+          case 'leader':
+            if (t) b.sameTeam(pl, t, EV.leaderTarget);
+            break;
+          case 'thief':
+            if (t) {
+              b.sameTeam(pl, t, EV.thief);
+              if (t !== me) this.items.lostUnknown(t, (this.hands.get(t) ?? 3) + 1);
+            }
+            break;
+          case 'bureaucrat':
+            if (t) b.sameTeam(pl, t, EV.bureaucrat);
+            break;
+          case 'poison_mixer':
+            if (this.combat && e.winner) {
+              const w = e.winner === 'att' ? this.combat.att : this.combat.def;
+              const l = e.winner === 'att' ? this.combat.def : this.combat.att;
+              b.sameTeam(pl, w, EV.poisonFor);
+              b.sameTeam(pl, l, EV.poisonAgainst);
+            }
+            break;
+          case 'doctor':
+            if (this.combat?.totals) {
+              const t2 = this.combat.totals;
+              const loser = t2.att > t2.def ? this.combat.def : t2.def > t2.att ? this.combat.att : null;
+              if (loser) b.sameTeam(pl, loser, EV.doctorFor);
+            }
+            break;
+          case 'priest':
+            if (this.combat) b.sameTeam(pl, this.combat.def, EV.priestFor);
+            break;
+          case 'strategist':
+          case 'philosopher':
+            this.pendingProf = { id, player: pl, target: t ?? undefined };
+            break;
+        }
+        break;
+      }
+      case 'rum':
+        if (e.player !== me) b.sameTeam(P(e.player), P(e.target), EV.rum);
+        if (e.player !== me) this.items.lostKnown(P(e.player), 'rum');
+        break;
+      case 'magisterClaim':
+        b.knowTable(e.tableOrg as Org);
+        if (e.player !== me) b.knowOrg(P(e.player), e.tableOrg as Org);
+        break;
+      case 'imitatorAlly':
+        b.knowAllies(P(e.player), P(e.target));
+        break;
+      case 'winnerTook':
+        if (e.from !== me && e.player !== me) this.items.lostUnknown(P(e.from), (this.hands.get(P(e.from)) ?? 3) + 1);
+        break;
+      case 'winnerGaveBack':
+        if (e.player !== me) this.items.lostUnknown(P(e.player), (this.hands.get(P(e.player)) ?? 3) + 1);
+        break;
+      case 'willGiven':
+        if (e.from !== me) this.items.lostKnown(P(e.from), 'will');
+        if (e.to !== me) this.items.gained(P(e.to), 'will');
+        break;
+      case 'handLimitGive':
+      case 'priestPaid':
+        if (e.from !== me) this.items.lostUnknown(P(e.from), (this.hands.get(P(e.from)) ?? 3) + 1);
+        break;
+      case 'hammer':
+        if (e.player !== me) this.items.lostUnknown(P(e.player), (this.hands.get(P(e.player)) ?? 3) + 2);
+        break;
+      case 'sextantDone':
+      case 'revolutionDone':
+        for (const p of v.players) if (p.id !== me) this.items.lostUnknown(p.id, p.handCount + 1);
+        break;
+
+      // ---------- личный журнал
+      case 'sawInfo':
+        b.knowOrg(P(e.player), e.affiliation as Org);
+        this.profKnown.set(P(e.player), e.profession as string);
+        break;
+      case 'sawAffiliation':
+        b.knowOrg(P(e.player), e.affiliation as Org);
+        break;
+      case 'sawHand':
+        this.items.see(P(e.player), e.cards as string[]);
+        this.inferFromHand(P(e.player), e.cards as string[]);
+        break;
+      case 'sawDeck':
+        this.deckSeen = [...(e.cards as string[])];
+        break;
+      case 'newAffiliation':
+        if (this.pendingProf?.id === 'philosopher') {
+          this.pendingProf = null;
+          b.reset(e.affiliation as Org);
+          this.items.forgetAll();
+        } else if (this.pendingProf?.id === 'strategist') {
+          const pp = this.pendingProf;
+          this.pendingProf = null;
+          const otherP = pp.player === me ? pp.target! : pp.player;
+          const oldMine = b.myOrg;
+          const newMine = e.affiliation as Org;
+          // Партнёр по Стратегу теперь с моей прежней принадлежностью, у него была моя новая.
+          b.knowOrg(otherP, newMine);
+          b.reset(newMine);
+          b.knowOrg(otherP, oldMine);
+        } else if (e.affiliation !== b.myOrg) {
+          b.reset(e.affiliation as Org);
+        }
+        break;
+      case 'received': {
+        const from = P(e.from);
+        const card = e.card as string;
+        this.items.lostKnown(from, card);
+        // Сам выбор карты в обмене — свидетельство; при пределе руки и т.п. — слабее.
+        const strong = this.trade !== null && (this.trade.from === from || this.trade.to === from);
+        const isOfferedCard = this.trade !== null && this.trade.from === from && this.trade.to === me;
+        if (!isOfferedCard) this.cardEvidence(from, card, strong ? 1 : 0.5);
+        // На мою хорошую карту ответили плохой — скорее противник.
+        if (this.trade && this.trade.from === me && this.trade.to === from && this.myTradeCard && this.view) {
+          const gave = this.value(this.myTradeCard.id, this.myOrg, this.view);
+          if (gave >= 3 && this.value(card, this.myOrg, this.view) <= 0) b.sameTeam(from, me, EV.badAnswer);
+        }
+        break;
+      }
+      case 'lostCard':
+        this.items.gained(P(e.to), e.card as string);
+        break;
+      case 'stolen':
+        this.items.gained(P(e.by), e.card as string);
+        break;
+      case 'stole':
+        this.items.lostKnown(P(e.from), e.card as string);
+        break;
+    }
+  }
+
+  /** Свидетельство по карте, которую игрок from выбрал отдать боту. */
+  private cardEvidence(from: PlayerId, card: string, power: number): void {
+    const b = this.b!;
+    const pw = (k: number) => Math.pow(k, power);
+    const o = VICTORY[card] ?? BAGS[card];
+    if (o) {
+      if (o === b.myOrg) b.sameTeam(from, this.id, pw(VICTORY[card] ? EV.gaveMyItem : 1.6));
+      else b.sameTeam(from, this.id, pw(EV.gaveEnemyItem));
+    } else if (BAD.has(card)) b.sameTeam(from, this.id, pw(EV.gaveBad));
+    else if (card === 'bribe') b.sameTeam(from, this.id, pw(EV.gaveBribe));
+  }
+
+  /** Рука игрока немного говорит о его организации: свои победные предметы обычно держат. */
+  private inferFromHand(pid: PlayerId, cards: string[]): void {
+    const b = this.b!;
+    let a = 0;
+    let bb = 0;
+    for (const c of cards) {
+      if (VICTORY[c] === 'A') a++;
+      if (VICTORY[c] === 'B') bb++;
+    }
+    if (a === bb) return;
+    const lean: Org = a > bb ? 'A' : 'B';
+    const k = 1 + 0.5 * Math.abs(a - bb);
+    b.soft((h) => (b.org(h, pid) === lean ? k : 1));
+  }
+
+  // ---------------------------------------------------------------- оценки
+
+  private get myOrg(): Org {
+    return this.b!.myOrg;
+  }
+
+  /** Ценность карты для игрока организации org (положительная — хорошо иметь). */
+  private value(id: string, org: Org, v: PlayerView, holderItems = 1): number {
+    const deck = v.deckCount;
+    // Автор: предельно важно держать в команде 2 победных предмета противника (лучше предмет + Сумку) —
+    // тогда противник не объявит победу. Свыше двух они балласт.
+    const deny = org === this.myOrg && this.teamEnemyItems(v) >= 2 ? 1.5 : 7;
+    if (VICTORY[id]) return VICTORY[id] === org ? 10 : deny;
+    if (BAGS[id]) {
+      if (deck === 0) return BAGS[id] === org ? 10 : deny;
+      return BAGS[id] === org ? 3 + Math.max(0, 5 - deck / 3) : deny * 0.9;
+    }
+    switch (id) {
+      case 'black_pearl':
+        return -8;
+      case 'corrosion':
+        return holderItems > 0 ? -6 : -3;
+      case 'shackles':
+        return -3;
+      case 'contract':
+        return -1;
+      case 'lock':
+        return -2;
+      case 'broken_mirror':
+        return -0.5;
+      case 'will':
+        return 2.5;
+      case 'casket':
+        return 2;
+      case 'bribe':
+        return 0.5;
+      case 'shotgun':
+        return 3;
+      case 'dagger':
+      case 'gloves':
+      case 'poison_ring':
+      case 'weather_vane':
+      case 'net':
+      case 'rum':
+        return 2.2;
+      case 'throwing_knives':
+      case 'whip':
+        return 1.8;
+      case 'monocle':
+      case 'privilege':
+        return 2;
+      case 'hammer':
+        return 1.2;
+      case 'mirror':
+      case 'coat':
+      case 'tome':
+        return 1;
+      default:
+        return 0.5;
+    }
+  }
+
+  /** Сколько победных предметов противника (с Сумкой) держит моя команда, по моим сведениям. */
+  private teamEnemyItems(v: PlayerView): number {
+    const en = other(this.myOrg);
+    const isEn = (id: string) => VICTORY[id] === en || BAGS[id] === en;
+    let n = v.me!.hand.filter((c) => isEn(c.id)).length;
+    for (const p of this.others(v)) if (this.pAlly(p) > 0.8) n += this.items.expected(p, isEn);
+    return n;
+  }
+
+  /**
+   * Кто в команде собирает наши победные предметы и потом объявляет победу.
+   * Правило одно для всех ботов команды: кто уже держит 2+ своих предмета — тот и собирает,
+   * иначе — первый по месту за столом среди уверенно определённой команды.
+   */
+  private collector(v: PlayerView): PlayerId | null {
+    const t = this.b!.bestTeam();
+    if (t.p < 0.85) return null;
+    if (this.myItemCount(v) >= 2) return this.id;
+    const team = [this.id, ...t.allies];
+    for (const p of v.players) if (team.includes(p.id)) return p.id;
+    return null;
+  }
+
+  /** Сколько у меня засчитываемых победных предметов своей организации. */
+  private myItemCount(v: PlayerView): number {
+    const hand = v.me!.hand;
+    let n = 0;
+    for (const c of hand) {
+      if (VICTORY[c.id] === this.myOrg) n++;
+      if (BAGS[c.id] === this.myOrg && v.deckCount === 0) n++;
+    }
+    if (n > 0 && hand.some((c) => c.id === 'corrosion')) n--;
+    return n;
+  }
+
+  /** Выигрыш команды от передачи карты игроку to (с учётом того, что я её теряю). */
+  private giveScore(id: string, to: PlayerId, v: PlayerView): number {
+    const pA = this.b!.pAlly(to);
+    const mine = this.myItemCount(v);
+    const lose = -this.value(id, this.myOrg, v, mine);
+    const forAlly = this.value(id, this.myOrg, v, 1);
+    const forEnemy = this.value(id, other(this.myOrg), v, 1);
+    let s = lose + pA * forAlly - (1 - pA) * forEnemy;
+    if (id === 'bribe' && !v.me!.bribe) s += (1 - pA) * 2; // подкупленный противник обязан поддержать
+    // Плохую карту союзнику не суём: она мешает ему и сбивает его с толку.
+    if (BAD.has(id)) s -= pA * 4;
+    // Свой победный предмет — собирающему союзнику.
+    if (VICTORY[id] === this.myOrg || (BAGS[id] === this.myOrg && v.deckCount === 0)) {
+      const col = this.collector(v);
+      if (col === to && pA > 0.85) s += 12;
+    }
+    return s;
+  }
+
+  private pAlly(p: PlayerId): number {
+    return this.b!.pAlly(p);
+  }
+
+  private uncertainty(p: PlayerId): number {
+    const x = this.pAlly(p);
+    return 4 * x * (1 - x);
+  }
+
+  private others(v: PlayerView): PlayerId[] {
+    return v.players.filter((p) => p.id !== this.id).map((p) => p.id);
+  }
+
+  /** Сколько победных предметов организации org (с учётом Сумок при пустой колоде) где-то вне известных мест. */
+  private expectedItems(pid: PlayerId, org: Org, v: PlayerView): number {
+    const isItem = (id: string) => VICTORY[id] === org || (v.deckCount === 0 && BAGS[id] === org);
+    const known = this.items.expected(pid, isItem);
+    // Неизвестные карты игрока: доля неучтённых предметов.
+    const hand = v.players.find((p) => p.id === pid)!.handCount;
+    const knownCount = this.items.list(pid).reduce((s, k) => s + k.p, 0);
+    const unknownCards = Math.max(0, hand - knownCount);
+    let total = 3 + (v.deckCount === 0 ? 1 : 0);
+    let accounted = v.me!.hand.filter((c) => isItem(c.id)).length;
+    let unknownPool = v.deckCount;
+    for (const p of v.players) {
+      if (p.id === this.id) continue;
+      accounted += this.items.expected(p.id, isItem);
+      const kc = this.items.list(p.id).reduce((s, k) => s + k.p, 0);
+      unknownPool += Math.max(0, p.handCount - kc);
+    }
+    const free = Math.max(0, total - accounted);
+    void total;
+    total = 0;
+    return known + (unknownPool > 0 ? (unknownCards * free) / unknownPool : 0);
+  }
+
+  /** Сколько наших победных предметов, по моим сведениям, лежит в колоде багажа. */
+  private expectedInDeck(org: Org, v: PlayerView): number {
+    if (v.deckCount === 0) return 0;
+    const isItem = (id: string) => VICTORY[id] === org;
+    let accounted = v.me!.hand.filter((c) => isItem(c.id)).length;
+    let unknownPool = v.deckCount;
+    for (const p of v.players) {
+      if (p.id === this.id) continue;
+      accounted += this.items.expected(p.id, isItem);
+      const kc = this.items.list(p.id).reduce((s, k) => s + k.p, 0);
+      unknownPool += Math.max(0, p.handCount - kc);
+    }
+    const free = Math.max(0, 3 - accounted);
+    return unknownPool > 0 ? (free * v.deckCount) / unknownPool : 0;
+  }
+
+  /** Оценка силы в стычке: ожидаемые очки сторон, если att атакует def. */
+  private combatEstimate(att: PlayerId, def: PlayerId, v: PlayerView): { att: number; def: number } {
+    const base = (p: PlayerId) => (v.players.find((x) => x.id === p)!.isMagister ? 2 : 1);
+    let a = base(att);
+    let d = base(def);
+    for (const p of v.players) {
+      if (p.id === att || p.id === def) continue;
+      const q = p.id === this.id ? 1 : 0.55;
+      const sa = this.b!.pSame(p.id, att);
+      const sd = this.b!.pSame(p.id, def);
+      // Поддерживают ту сторону, с которой в одной команде (если обе — свои или обе чужие, не вступают).
+      a += q * sa * (1 - sd) * base(p.id);
+      d += q * sd * (1 - sa) * base(p.id);
+    }
+    return { att: a, def: d };
+  }
+
+  /** Сколько очков я могу добавить в стычке сам (предметы и профессия). */
+  private myBoost(role: 'att' | 'def' | 'supAtt' | 'supDef', v: PlayerView): number {
+    const hand = v.me!.hand.map((c) => c.id);
+    let n = 0;
+    if (role === 'att' && hand.includes('dagger')) n++;
+    if (role === 'def' && hand.includes('gloves')) n++;
+    if (role === 'supAtt' && hand.includes('throwing_knives')) n++;
+    if (role === 'supDef' && hand.includes('whip')) n++;
+    if ((role === 'att' || role === 'def') && hand.includes('shotgun')) n += 1.5;
+    const prof = this.myProf(v);
+    if (prof === 'thug' && role === 'att') n++;
+    if (prof === 'grand_master' && role === 'def') n++;
+    if (prof === 'bodyguard' && (role === 'supAtt' || role === 'supDef')) n++;
+    if (prof === 'duelist' && (role === 'att' || role === 'def')) n += 0.5;
+    return n;
+  }
+
+  /** Доступная профессия бота (или null). */
+  private myProf(v: PlayerView): string | null {
+    const p = v.me!.profession;
+    if (p.imitator && !p.revealed) return null;
+    if (profDef(p.id).oncePerGame && p.used) return null;
+    return p.id;
+  }
+
+  // ---------------------------------------------------------------- победа
+
+  /** Лучшее объявление победы и вероятность, что оно верное. */
+  private declarePlan(v: PlayerView): { action: Action; p: number } | null {
+    // Объявление необратимо: считаем осторожно, поведение весит вдвое меньше твёрдых фактов.
+    this.b!.temper = DECLARE_TEMPER;
+    try {
+      return this.declarePlanInner(v);
+    } finally {
+      this.b!.temper = 1;
+    }
+  }
+
+  private declarePlanInner(v: PlayerView): { action: Action; p: number } | null {
+    const b = this.b!;
+    if (v.me!.hand.some((c) => c.id === 'black_pearl')) return null;
+    const mine = this.myItemCount(v);
+    if (mine === 0) return null;
+    const team = b.bestTeam();
+    const isItem = (id: string) => VICTORY[id] === this.myOrg || (v.deckCount === 0 && BAGS[id] === this.myOrg);
+    // Кандидаты: свои предметы (точно) и известные предметы у предполагаемых союзников.
+    const cands: { holder: PlayerId; p: number }[] = [];
+    for (let i = 0; i < mine; i++) cands.push({ holder: this.id, p: 1 });
+    for (const a of team.allies) {
+      const known = this.items.find(a, isItem);
+      // Коррозию у союзника учитываем, если знаем о ней.
+      const corr = this.items.expected(a, (id) => id === 'corrosion');
+      let skip = corr > 0.5 ? 1 : 0;
+      for (const k of known) {
+        if (skip > 0) {
+          skip--;
+          continue;
+        }
+        // Предмет союзника называем, только если почти уверены, что он всё ещё у него.
+        if (k.p >= 0.97) cands.push({ holder: a, p: k.p * (1 - 0.6 * corr) });
+      }
+    }
+    cands.sort((x, y) => y.p - x.p);
+    const pMin = b.pMinority();
+    let best: { action: Action; p: number } | null = null;
+    for (const need of [2, 3]) {
+      if (cands.length < need) continue;
+      const pNeed = need === 2 ? pMin : 1 - pMin;
+      if (pNeed <= 0) continue;
+      const chosen = cands.slice(0, need);
+      const pItems = chosen.reduce((s, c) => s * c.p, 1);
+      // Вероятность, что состав верный И нужное число предметов совпадает.
+      const pTeamAndNeed = b.prob((h) => {
+        const allies = b.ids.filter((x) => x !== this.id && b.org(h, x) === this.myOrg);
+        if (allies.length !== team.allies.length || !allies.every((x) => team.allies.includes(x))) return false;
+        const minority = h.table === this.myOrg;
+        return need === 2 ? minority : !minority;
+      });
+      const p = pTeamAndNeed * pItems;
+      if (!best || p > best.p) best = { action: { type: 'declare', allies: team.allies, items: chosen.map((c) => ({ holder: c.holder })) }, p };
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- решения
+
+  /** Главная функция: что делать, видя этот вид игры. null — бот не знает, пусть сработает действие по таймауту. */
+  decide(v: PlayerView): Action | null {
+    this.observe(v);
+    const pr = v.prompt;
+    if (!pr || !pr.mine || !v.me || v.status !== 'playing') return null;
+    const priv: any = pr.private ?? {};
+    // Подражатель: выбранную копию бот не держит.
+    if (v.me.profession.imitator?.pending) return { type: 'imitateCancel' };
+    switch (pr.kind) {
+      case 'turn':
+        return this.onTurn(v, priv);
+      case 'tradeResponse':
+        return this.onTradeResponse(v, pr.public as any, priv);
+      case 'window':
+        return this.onWindow(v, pr.public as any, priv);
+      case 'support':
+        return this.onSupport(v, pr.public as any, priv);
+      case 'defenderPriest':
+        return this.onDefenderPriest(v, pr.public as any, priv);
+      case 'quietPoll':
+        return this.onQuietPoll(v, pr.public as any);
+      case 'tieClairvoyant':
+        return priv.clairvoyant ? { type: 'playProfession' } : { type: 'ok' };
+      case 'winnerChoice':
+        return this.onWinnerChoice(v);
+      case 'winnerTake':
+        return this.onWinnerTake(v, priv);
+      case 'winnerGiveBack':
+      case 'priestGive':
+        return { type: 'choose', value: this.worstCardFor(v, priv.cards, this.loserOrPriest(v, pr.public as any)) };
+      case 'giveWill':
+        return this.onGiveWill(v);
+      case 'casketHide':
+        return { type: 'choose', value: this.bestCard(v, priv.cards) };
+      case 'tradeEffect':
+        return this.onTradeEffect(v, priv);
+      case 'handLimit': {
+        const best = this.bestGive(v, priv.cards, priv.targets);
+        return { type: 'choose', value: best };
+      }
+      case 'sextantGive':
+        return { type: 'choose', value: this.bestGive(v, priv.cards, [priv.to]).uid };
+      case 'diplomatGive':
+        return { type: 'choose', value: this.worstCardFor(v, priv.cards.map((c: Card) => c.uid), (pr.public as any).from) };
+      case 'unemployedPick':
+        return { type: 'choose', value: [...priv.options].sort((a: string, b: string) => (PROF_RANK[b] ?? 0) - (PROF_RANK[a] ?? 0))[0] };
+      case 'clairvoyantPick':
+        return { type: 'choose', value: this.clairvoyantPick(v, priv) };
+      case 'revolutionGive':
+        return { type: 'choose', value: this.worstCardFor(v, priv.cards, (pr.public as any).player) };
+      case 'revolutionDistribute':
+        return { type: 'choose', value: this.revolutionDistribute(v, priv) };
+    }
+    return null;
+  }
+
+  // ---------- ход
+
+  private onTurn(v: PlayerView, priv: any): Action {
+    const step: string = priv.step;
+    const main: string[] = priv.mainActions ?? [];
+    // Магистр: только если почти уверен, что карта на столе — моей организации.
+    if (priv.canMagister && this.b!.hasTable && this.b!.hardProb((h) => h.table === this.myOrg) === 1) return { type: 'magister' };
+    if (priv.canPlayProfession) {
+      const a = this.ownTurnProfession(v, step);
+      if (a) return a;
+    }
+    if (main.length === 0) return { type: 'endTurn' };
+
+    // Объявление победы.
+    if (main.includes('declare')) {
+      const plan = this.declarePlan(v);
+      if (plan && plan.p >= this.opts.declareConfidence) return plan.action;
+    }
+
+    const options: { a: Action; score: number }[] = [];
+    if (main.includes('hammer')) {
+      const bad = v.me!.hand.find((c) => c.id === 'black_pearl' || c.id === 'lock' || (c.id === 'corrosion' && this.myItemCount(v) > 0));
+      if (bad) options.push({ a: { type: 'hammer', uid: bad.uid }, score: 3 });
+    }
+    if (main.includes('trade')) {
+      const t = this.bestTrade(v);
+      if (t) options.push(t);
+    }
+    if (main.includes('attack')) {
+      const t = this.bestAttack(v);
+      if (t) options.push(t);
+    }
+    options.sort((x, y) => y.score - x.score);
+    if (options.length && options[0].score > 0.5) {
+      const a = options[0].a;
+      if (a.type === 'trade') {
+        const c = v.me!.hand.find((x) => x.uid === a.uid)!;
+        this.myTradeCard = { id: c.id, partner: a.partner };
+        const k = `${a.partner}:${c.id}`;
+        this.offered.set(k, (this.offered.get(k) ?? 0) + 1);
+      }
+      return a;
+    }
+    return main.includes('pass') ? { type: 'pass' } : { type: 'endTurn' };
+  }
+
+  private ownTurnProfession(v: PlayerView, step: string): Action | null {
+    const prof = v.me!.profession.id;
+    const others = this.others(v);
+    const byUnc = [...others].sort((a, b) => this.uncertainty(b) - this.uncertainty(a));
+    const enemies = [...others].sort((a, b) => this.pAlly(a) - this.pAlly(b));
+    void step;
+    switch (prof) {
+      case 'spy': {
+        const t = byUnc[0];
+        const notHard = others.filter((p) => !this.hardKnown(p));
+        if (this.readyButUnsure(v) && notHard.length) return { type: 'playProfession', params: { target: notHard.sort((a, b) => this.uncertainty(b) - this.uncertainty(a))[0], kind: 'affiliation' } };
+        if (this.uncertainty(t) > 0.5) return { type: 'playProfession', params: { target: t, kind: 'affiliation' } };
+        // Состав ясен — посмотреть багаж союзника, чтобы знать предметы для объявления.
+        const ally = others.filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.hand(v, b) - this.hand(v, a))[0];
+        if (ally && v.turnNumber > 6) return { type: 'playProfession', params: { target: ally, kind: 'hand' } };
+        return null;
+      }
+      case 'thief': {
+        const t = enemies.filter((p) => this.pAlly(p) < 0.4 && this.hand(v, p) > 0).sort((a, b) => this.expectedItems(b, this.myOrg, v) - this.expectedItems(a, this.myOrg, v))[0];
+        return t ? { type: 'playProfession', params: { target: t } } : null;
+      }
+      case 'bureaucrat': {
+        const t = others.find((p) => {
+          const pl = v.players.find((x) => x.id === p)!;
+          return this.pAlly(p) < 0.3 && pl.professionRevealed && (PROF_RANK[pl.profession ?? ''] ?? 0) >= 5;
+        });
+        return t ? { type: 'playProfession', params: { target: t } } : null;
+      }
+      case 'unemployed':
+        return { type: 'playProfession', params: {} };
+      case 'clairvoyant':
+        if (v.deckCount >= 4 && v.turnNumber > 2) return { type: 'playProfession', params: {} };
+        return null;
+      case 'revolutionary':
+        // Полезно, когда уже понятно, кто свой.
+        if (this.b!.bestTeam().p > 0.6) return { type: 'playProfession', params: {} };
+        return null;
+      case 'parliamentarian': {
+        // Прикрыться от атак, если держу свои предметы и есть явные противники.
+        if (this.myItemCount(v) >= 2 && enemies.some((p) => this.pAlly(p) < 0.3)) return { type: 'playProfession', params: {} };
+        return null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** Моя хорошая одноразовая профессия уже использована (её стоит «закрыть» Талмудом). */
+  private usedStrong(v: PlayerView): boolean {
+    const p = v.me!.profession;
+    return p.used && p.revealed && profDef(p.id).oncePerGame && (PROF_RANK[p.id] ?? 0) >= 5;
+  }
+
+  private theirUsedStrong(v: PlayerView, t: PlayerId): boolean {
+    const p = v.players.find((x) => x.id === t)!;
+    return p.professionRevealed && !!p.profession && profDef(p.profession).oncePerGame && (PROF_RANK[p.profession] ?? 0) >= 5 && this.usedProf.has(t);
+  }
+
+  /** Принадлежность игрока известна наверняка (видел сам или выведено). */
+  private hardKnown(p: PlayerId): boolean {
+    const x = this.b!.hardProb((h) => this.b!.org(h, p) === this.myOrg);
+    return x === 0 || x === 1;
+  }
+
+  /** У меня хватает своих предметов, но для объявления не хватает уверенности. */
+  private readyButUnsure(v: PlayerView): boolean {
+    const need = this.b!.pMinority() > 0.5 ? 2 : 3;
+    if (this.myItemCount(v) < need) return false;
+    const plan = this.declarePlan(v);
+    return !!plan && plan.p < this.opts.declareConfidence;
+  }
+
+  private hand(v: PlayerView, p: PlayerId): number {
+    return v.players.find((x) => x.id === p)!.handCount;
+  }
+
+  private bestTrade(v: PlayerView): { a: Action; score: number } | null {
+    const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && !(c.id === 'bribe' && v.me!.bribe?.role === 'bribed'));
+    if (!hand.length) return null;
+    const col = this.collector(v);
+    const teamKnown = this.b!.bestTeam().p > 0.85;
+    let best: { a: Action; score: number } | null = null;
+    for (const p of this.others(v)) {
+      const pA = this.pAlly(p);
+      const refused = this.refusals.get(p) ?? 0;
+      for (const c of hand) {
+        let s = this.giveScore(c.id, p, v);
+        // Обменные свойства, которые сыграю я: Монокль — узнать принадлежность, Грамота — руку.
+        if (c.id === 'monocle') s += 6 * this.uncertainty(p);
+        if (c.id === 'privilege') s += 2 + (pA > 0.7 ? 2 : 0) + 2 * this.uncertainty(p);
+        if (BAGS[c.id] && v.deckCount > 0) s += 1; // Сумка даёт добрать карту
+        // Ожидаемый ответ: союзник с одним своим предметом может прислать его мне.
+        // Собирающий просит предметы у союзников (предлагает им ненужную карту).
+        if (col === this.id && pA > 0.85 && !VICTORY[c.id] && this.value(c.id, this.myOrg, v) < 3)
+          s += 6 * Math.min(1, this.expectedItems(p, this.myOrg, v));
+        // Середина игры: обмен с союзником почти всегда полезнее, чем совать плохую карту противнику.
+        if (pA > 0.85 && teamKnown) s += 0.3;
+        // Талмуд: закрыть свою использованную сильную профессию, поменявшись с союзником.
+        if (c.id === 'tome' && pA > 0.85 && this.usedStrong(v)) s += 6;
+        // Противник скорее откажет.
+        const pAccept = BAD.has(c.id) ? 1 : Math.max(0.15, pA + 0.3 * (1 - pA) - 0.25 * refused);
+        s = s * pAccept;
+        const k = `${p}:${c.id}`;
+        s -= 1.5 * (this.offered.get(k) ?? 0);
+        if (!best || s > best.score) best = { a: { type: 'trade', partner: p, uid: c.uid }, score: s };
+      }
+    }
+    return best;
+  }
+
+  private bestAttack(v: PlayerView): { a: Action; score: number } | null {
+    let best: { a: Action; score: number } | null = null;
+    const mine = this.myItemCount(v);
+    for (const p of this.others(v)) {
+      const pA = this.pAlly(p);
+      if (pA > 0.6) continue;
+      const est = this.combatEstimate(this.id, p, v);
+      const margin = est.att + this.myBoost('att', v) - est.def - 0.3;
+      // Исходы: ничья вероятна при равных силах (1 на 1 без карт — ничья, атакующий добирает карту).
+      const pTie = 0.65 * Math.exp(-margin * margin * 1.5);
+      const pWin = (1 - pTie) / (1 + Math.exp(-1.8 * margin));
+      const pLose = 1 - pTie - pWin;
+      const myItemsThere = this.expectedItems(p, this.myOrg, v);
+      const theirItems = this.expectedItems(p, other(this.myOrg), v);
+      const loot = Math.min(1, myItemsThere) * 10 + Math.min(1, theirItems) * 6;
+      // Предметы для победы собраны, не хватает уверенности в составе — нужна твёрдая информация.
+      const ready = this.readyButUnsure(v);
+      const info = 8 * this.uncertainty(p) + (ready && !this.hardKnown(p) ? 8 : 0);
+      const gain = (1 - pA) * Math.max(loot * (pA < 0.25 ? 1 : 0.6), info) - Math.max(0, pA - 0.3) * 6;
+      const loseCost = (1 - pA) * (3 + mine * 4);
+      // Ничья: добор верхней карты колоды (может оказаться нашим предметом).
+      const tieVal = v.deckCount > 0 ? 1.5 + (10 * this.expectedInDeck(this.myOrg, v)) / v.deckCount : 0;
+      let s = pWin * gain + pTie * tieVal - pLose * loseCost - Math.max(0, pA - 0.45) * 8;
+      // Затянувшаяся партия: команды держат чужие предметы, победа возможна только отбором — нападаем смелее.
+      if (pA < 0.2 && v.turnNumber > 120) s += Math.min(5, (v.turnNumber - 120) / 40);
+      const last = this.lastAttackTurn.get(this.id);
+      if (last !== undefined && v.turnNumber - last < 2) s -= 1;
+      if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s };
+    }
+    return best;
+  }
+
+  // ---------- обмен
+
+  private onTradeResponse(v: PlayerView, pub: any, priv: any): Action {
+    const from: PlayerId = pub.from;
+    const offered: Card = priv.offered;
+    // Сам предложенный предмет — свидетельство.
+    if (!this.trade || this.trade.from !== from || (this as any)._evid !== v.prompt!.timerId) {
+      (this as any)._evid = v.prompt!.timerId;
+      this.cardEvidence(from, offered.id, 1);
+    }
+    const legal: string[] = priv.legal;
+    const pA = this.pAlly(from);
+    const handById = new Map(v.me!.hand.map((c) => [c.uid, c]));
+    const mine = this.myItemCount(v);
+    void mine;
+    // Ответ: самые выгодные для команды карты.
+    const scored = legal
+      .map((uid) => {
+        const c = handById.get(uid)!;
+        let s = this.giveScore(c.id, from, v);
+        // Союзник просит (предложил не свой предмет), а у меня один свой предмет — отдаю ему.
+        if (VICTORY[c.id] === this.myOrg && from === this.collector(v) && from !== this.id && pA > 0.85) s += 4;
+        if (c.id === 'monocle') s += 6 * this.uncertainty(from);
+        if (c.id === 'privilege') s += 2 + 2 * this.uncertainty(from);
+        return { uid, s };
+      })
+      .sort((a, b) => b.s - a.s);
+    const resp = scored.slice(0, priv.count).map((x) => x.uid);
+    const gain = this.value(offered.id, this.myOrg, v, mine) + (offered.id === 'monocle' || offered.id === 'privilege' ? -1.5 * (1 - pA) : 0);
+    const respCost = scored.slice(0, priv.count).reduce((s, x) => s + x.s, 0);
+    if (priv.canRefuse) {
+      const total = gain + respCost;
+      // Противнику отказываем, если обмен не выгоден явно.
+      if (total < (pA > 0.6 ? -3 : 0.5)) return { type: 'refuse' };
+    }
+    if (resp.length < priv.count) return priv.canRefuse ? { type: 'refuse' } : { type: 'respond', uids: legal.slice(0, priv.count) };
+    const c = handById.get(resp[0])!;
+    this.myTradeCard = { id: c.id, partner: from };
+    return { type: 'respond', uids: resp };
+  }
+
+  private onTradeEffect(v: PlayerView, priv: any): Action {
+    if (!priv.possible) return { type: 'choose', value: { use: false } };
+    const target: PlayerId = priv.target;
+    const pA = this.pAlly(target);
+    const myProf = v.me!.profession;
+    const myRank = (myProf.used && profDef(myProf.id).oncePerGame) ? 0 : PROF_RANK[myProf.id] ?? 3;
+    let use = false;
+    let dir: 1 | -1 = 1;
+    switch (priv.card) {
+      case 'bag_a':
+      case 'bag_b':
+      case 'monocle':
+      case 'privilege':
+        use = true;
+        break;
+      case 'coat':
+        use = myRank < 4;
+        break;
+      case 'chaplet':
+        use = pA < 0.4;
+        break;
+      case 'tome':
+        if (pA > 0.85 && (this.usedStrong(v) || this.theirUsedStrong(v, target))) {
+          use = true;
+          break;
+        }
+      // falls through
+      case 'brick': {
+        const t = v.players.find((p) => p.id === target)!;
+        const theirRank = t.professionRevealed ? PROF_RANK[t.profession ?? ''] ?? 3 : 4;
+        use = myRank < 3 && theirRank > myRank && pA < 0.5;
+        break;
+      }
+      case 'sextant': {
+        // Направление, в котором мой сосед скорее союзник (ему я отдам карту).
+        const n = v.players.length;
+        const i = v.players.findIndex((p) => p.id === this.id);
+        const next = v.players[(i + 1) % n].id;
+        const prev = v.players[(i - 1 + n) % n].id;
+        dir = this.pAlly(next) >= this.pAlly(prev) ? 1 : -1;
+        use = Math.max(this.pAlly(next), this.pAlly(prev)) > 0.6;
+        break;
+      }
+      case 'compass':
+        use = false;
+        break;
+    }
+    return { type: 'choose', value: { use, dir } };
+  }
+
+  // ---------- стычка
+
+  private onSupport(v: PlayerView, pub: any, priv: any): Action {
+    const sides: string[] = priv.sides;
+    if (sides.length === 1) return { type: 'support', side: sides[0] as any };
+    const att: PlayerId = pub.attacker;
+    const def: PlayerId = pub.defender;
+    const pa = this.pAlly(att);
+    const pd = this.pAlly(def);
+    // Священник: отменить стычку, если противник атакует союзника и, похоже, побеждает.
+    if (priv.priest && pa < 0.3 && pd > 0.7) {
+      const t = pub.totals ?? { att: 1, def: 1 };
+      if (t.att > t.def) return { type: 'playProfession' };
+    }
+    if (pa - pd > 0.35 && pa > 0.6) return { type: 'support', side: 'att' };
+    if (pd - pa > 0.35 && pd > 0.6) return { type: 'support', side: 'def' };
+    return { type: 'support', side: 'none' };
+  }
+
+  private onDefenderPriest(v: PlayerView, pub: any, priv: any): Action {
+    if (!priv.priest) return { type: 'ok' };
+    const est = this.combatEstimate(pub.attacker, this.id, v);
+    if (est.att > est.def + this.myBoost('def', v) + 0.3 && this.myItemCount(v) > 0) return { type: 'playProfession' };
+    return { type: 'ok' };
+  }
+
+  private onQuietPoll(v: PlayerView, pub: any): Action {
+    const pa = this.pAlly(pub.attacker);
+    const pd = this.pAlly(pub.defender);
+    if (Math.abs(pa - pd) > 0.5 && Math.max(pa, pd) > 0.7) return { type: 'choose', value: 'full' };
+    return { type: 'choose', value: 'ok' };
+  }
+
+  /** За кого я в текущей стычке: 'att' / 'def' / null. */
+  private myCombatSide(c: any): 'att' | 'def' | null {
+    if (c.attacker === this.id) return 'att';
+    if (c.defender === this.id) return 'def';
+    const sp = (c.supporters ?? []).find((x: any) => x.p === this.id);
+    return sp ? sp.side : null;
+  }
+
+  /** Какую сторону бот хочет видеть победителем: 'att' / 'def' / null. */
+  private wantedSide(c: any): 'att' | 'def' | null {
+    const mySide = this.myCombatSide(c);
+    if (mySide) return mySide;
+    const pa = this.pAlly(c.attacker);
+    const pd = this.pAlly(c.defender);
+    if (pa - pd > 0.5 && pa > 0.75) return 'att';
+    if (pd - pa > 0.5 && pd > 0.75) return 'def';
+    return null;
+  }
+
+  private onWindow(v: PlayerView, pub: any, priv: any): Action {
+    const w = pub.window;
+    if (w === 'rum') return this.onRum(v, pub, priv);
+    if (w === 'tradeIntervene') return { type: 'ok' };
+    const opts: any[] = priv.options ?? [];
+    if (!opts.length) return { type: 'ok' };
+    const c = pub; // publicCombat
+    const want = this.wantedSide(c);
+    if (!want) return { type: 'ok' };
+    const t = c.totals as { att: number; def: number };
+    const mineT = t[want];
+    const theirT = t[want === 'att' ? 'def' : 'att'];
+    const role = this.myCombatSide(c);
+    const forced = c.forcedWinner as PlayerId | null;
+    const wantedPlayer = want === 'att' ? c.attacker : c.defender;
+    const otherPlayer = want === 'att' ? c.defender : c.attacker;
+
+    if (w === 'afterResult') {
+      // Кольцо с ядом при ничьей, Знаток ядов, Врач.
+      const ring = opts.find((o) => o.id === 'poison_ring');
+      if (ring && !forced && t.att === t.def) return { type: 'playItem', uid: ring.uid };
+      const losing = forced ? forced === otherPlayer : want === 'def' ? theirT > mineT : theirT >= mineT;
+      if (!losing) return { type: 'ok' };
+      const pm = opts.find((o) => o.id === 'poison_mixer');
+      if (pm && this.pAlly(wantedPlayer) > 0.75 && this.pAlly(otherPlayer) < 0.3) return { type: 'playProfession', params: { winner: want } };
+      const doc = opts.find((o) => o.id === 'doctor');
+      // Врач: спасти союзника, у которого может быть что брать.
+      if (doc && this.pAlly(otherPlayer) < 0.3 && (wantedPlayer === this.id ? this.myItemCount(v) > 0 : this.pAlly(wantedPlayer) > 0.8)) return { type: 'playProfession' };
+      return { type: 'ok' };
+    }
+
+    if (w === 'afterWinner') {
+      const ins = opts.find((o) => o.id === 'insurer');
+      return ins ? { type: 'playProfession' } : { type: 'ok' };
+    }
+
+    // Окно стычки: играем, только если наша сторона не выигрывает (берём самое дешёвое средство).
+    const losing = want === 'def' ? theirT > mineT : theirT >= mineT;
+    if (!losing || forced === wantedPlayer) return { type: 'ok' };
+    // Кольцо с ядом спасёт ничью позже: если я главный и с Кольцом, а сейчас ничья — ждём.
+    if (t.att === t.def && (role === 'att' || role === 'def') && v.me!.hand.some((x) => x.id === 'poison_ring')) return { type: 'ok' };
+    const deficit = theirT - mineT + (want === 'att' ? 1 : 0);
+    const played: any[] = c.played ?? [];
+    const enemyBoosters = played.filter((e) => e.side !== want && ['dagger', 'gloves', 'throwing_knives', 'whip', 'shotgun', 'weather_vane'].includes(e.id));
+    const enemySupporters = (c.supporters ?? []).filter((x: any) => x.side !== want).map((x: any) => x.p);
+    const cost: Record<string, number> = {
+      thug: 0.5, grand_master: 0.5, bodyguard: 0.5, // многоразовые: дёшево, но раскрывают профессию
+      dagger: 1, gloves: 1, throwing_knives: 1, whip: 1,
+      net: 1.5, weather_vane: 1.6, hypnotist: 1.2, leader: 1.2, shotgun: 2,
+      illusionist: 2.5, duelist: 3, poison_mixer: 6,
+    };
+    const candidates: { a: Action; gain: number; cost: number }[] = [];
+    for (const o of opts) {
+      let gain = 0;
+      let params: any = {};
+      switch (o.id) {
+        case 'thug':
+        case 'grand_master':
+        case 'bodyguard':
+        case 'dagger':
+        case 'gloves':
+        case 'throwing_knives':
+        case 'whip':
+          gain = 1;
+          break;
+        case 'shotgun':
+          gain = Math.max(1, played.filter((e) => e.owner === this.id).reduce((s, e) => s + (e.value ?? 0), 0) + 1);
+          break;
+        case 'weather_vane': {
+          const tgt = played.find((e) => e.side !== want && o.targets.includes(e.eid));
+          if (!tgt) continue;
+          params = { target: tgt.eid };
+          gain = 2 * (tgt.value ?? 1);
+          break;
+        }
+        case 'net': {
+          const tgt = enemySupporters.find((p: PlayerId) => o.targets.includes(p));
+          if (!tgt) continue;
+          params = { target: tgt };
+          gain = 1 + played.filter((e) => e.owner === tgt).reduce((s, e) => s + (e.value ?? 0), 0);
+          break;
+        }
+        case 'hypnotist':
+        case 'leader': {
+          const tgt = enemySupporters.find((p: PlayerId) => o.targets.includes(p));
+          if (!tgt) continue;
+          params = { target: tgt };
+          gain = (o.id === 'leader' ? 2 : 1) + played.filter((e) => e.owner === tgt).reduce((s, e) => s + (e.value ?? 0), 0);
+          break;
+        }
+        case 'illusionist':
+          gain = enemyBoosters.reduce((s, e) => s + (e.value ?? 1), 0) - played.filter((e) => e.side === want && ['dagger', 'gloves', 'throwing_knives', 'whip', 'shotgun', 'weather_vane'].includes(e.id)).reduce((s, e) => s + (e.value ?? 1), 0);
+          if (gain <= 0) continue;
+          break;
+        case 'duelist':
+          gain = enemySupporters.length - (c.supporters ?? []).filter((x: any) => x.side === want).length + 1;
+          if (gain <= 0) continue;
+          break;
+        case 'poison_mixer':
+          if (!(this.pAlly(wantedPlayer) > 0.75 && this.pAlly(otherPlayer) < 0.3)) continue;
+          params = { winner: want };
+          gain = 99;
+          break;
+        default:
+          continue;
+      }
+      candidates.push({ a: o.kind === 'item' ? { type: 'playItem', uid: o.uid, params } : { type: 'playProfession', params }, gain, cost: cost[o.id] ?? 2 });
+    }
+    if (!candidates.length) return { type: 'ok' };
+    // Сначала то, что закрывает разрыв, из этого — самое дешёвое; иначе — лучшее соотношение.
+    const enough = candidates.filter((x) => x.gain >= deficit).sort((a, b) => a.cost - b.cost);
+    if (enough.length) return enough[0].a;
+    candidates.sort((a, b) => b.gain / b.cost - a.gain / a.cost);
+    return candidates[0].a;
+  }
+
+  private onRum(v: PlayerView, pub: any, priv: any): Action {
+    if (!priv.canPlayRum) return { type: 'ok' };
+    const rum = v.me!.hand.find((c) => c.id === 'rum');
+    if (!rum) return { type: 'ok' };
+    const pl: PlayerId = pub.player;
+    const prof: string = pub.profession;
+    if (this.pAlly(pl) > 0.35) return { type: 'ok' };
+    const harmful: Record<string, number> = {
+      poison_mixer: 3, doctor: 2, priest: 2, hypnotist: 2, leader: 2, duelist: 2, thug: 1, grand_master: 1, bodyguard: 1,
+      thief: 2, spy: 1.5, strategist: 2, philosopher: 1.5, revolutionary: 1.5, diplomat: 2, marauder: 1.5, reseller: 1.5,
+      scientist: 1, bureaucrat: 1, illusionist: 1.5, clairvoyant: 1, insurer: 0.5, unemployed: 0.5, parliamentarian: 1,
+    };
+    let score = (harmful[prof] ?? 1) * (1 - this.pAlly(pl));
+    // В стычке Ром важен, только если исход ещё на кону.
+    if (this.combat && ['thug', 'grand_master', 'bodyguard'].includes(prof)) score *= 0.8;
+    return score >= 1.4 ? { type: 'playItem', uid: rum.uid } : { type: 'ok' };
+  }
+
+  private onWinnerChoice(v: PlayerView): Action {
+    const c = this.combat;
+    const loser = c ? (c.att === this.id ? c.def : c.att) : null;
+    if (!loser) return { type: 'choose', value: 'info' };
+    const u = this.uncertainty(loser);
+    const pA = this.pAlly(loser);
+    if (this.readyButUnsure(v) && !this.hardKnown(loser)) return { type: 'choose', value: 'info' };
+    // Не ясно, кто он, — смотрим принадлежность; ясно, что противник, — забираем предмет.
+    if (u > 0.55) return { type: 'choose', value: 'info' };
+    if (pA < 0.5) return { type: 'choose', value: 'luggage' };
+    // Союзник: можно забрать у него свой предмет (собрать у себя) или просто посмотреть багаж.
+    return { type: 'choose', value: 'luggage' };
+  }
+
+  private onWinnerTake(v: PlayerView, priv: any): Action {
+    const c = this.combat;
+    const loser = c ? (c.att === this.id ? c.def : c.att) : null;
+    const cards: Card[] = priv.cards;
+    const takeable: string[] = priv.takeable;
+    if (loser) this.items.see(loser, cards.map((x) => x.id));
+    const pA = loser ? this.pAlly(loser) : 0.5;
+    let best: { uid: string; s: number } | null = null;
+    for (const x of cards) {
+      if (!takeable.includes(x.uid)) continue;
+      // Мне — ценность карты, ему — потеря.
+      const s = this.value(x.id, this.myOrg, v) - pA * this.value(x.id, this.myOrg, v) + (1 - pA) * this.value(x.id, other(this.myOrg), v);
+      if (!best || s > best.s) best = { uid: x.uid, s };
+    }
+    if (!best || best.s <= 0.5) return { type: 'choose', value: null };
+    const card = cards.find((x) => x.uid === best!.uid)!;
+    if (loser) this.items.lostKnown(loser, card.id);
+    return { type: 'choose', value: best.uid };
+  }
+
+  private onGiveWill(v: PlayerView): Action {
+    const c = this.combat;
+    const winner = c ? (c.att === this.id ? c.def : c.att) : null;
+    if (!winner) return { type: 'choose', value: false };
+    // Противнику — отдать Завещание (ничего о себе не раскрыть), союзнику — незачем.
+    return { type: 'choose', value: this.pAlly(winner) < 0.6 };
+  }
+
+  private loserOrPriest(v: PlayerView, pub: any): PlayerId | null {
+    if (pub.priest) return pub.priest;
+    const c = this.combat;
+    if (!c) return null;
+    return c.att === this.id ? c.def : c.att;
+  }
+
+  /** Карта, которую выгоднее всего отдать игроку to (или наименее ценная, если to неизвестен). */
+  private worstCardFor(v: PlayerView, uids: string[], to: PlayerId | null): string {
+    const hand = new Map(v.me!.hand.map((c) => [c.uid, c]));
+    let best: { uid: string; s: number } | null = null;
+    for (const uid of uids) {
+      const c = hand.get(uid);
+      if (!c) continue;
+      const s = to ? this.giveScore(c.id, to, v) : -this.value(c.id, this.myOrg, v);
+      if (!best || s > best.s) best = { uid, s };
+    }
+    return best?.uid ?? uids[0];
+  }
+
+  private bestCard(v: PlayerView, uids: string[]): string {
+    const hand = new Map(v.me!.hand.map((c) => [c.uid, c]));
+    let best: { uid: string; s: number } | null = null;
+    for (const uid of uids) {
+      const c = hand.get(uid);
+      if (!c) continue;
+      const s = this.value(c.id, this.myOrg, v);
+      if (!best || s > best.s) best = { uid, s };
+    }
+    return best?.uid ?? uids[0];
+  }
+
+  private bestGive(v: PlayerView, uids: string[], targets: PlayerId[]): { uid: string; to: PlayerId } {
+    const hand = new Map(v.me!.hand.map((c) => [c.uid, c]));
+    let best: { uid: string; to: PlayerId; s: number } | null = null;
+    for (const to of targets) {
+      for (const uid of uids) {
+        const c = hand.get(uid);
+        if (!c) continue;
+        const s = this.giveScore(c.id, to, v);
+        if (!best || s > best.s) best = { uid, to, s };
+      }
+    }
+    const r = best ?? { uid: uids[0], to: targets[0] };
+    const c = hand.get(r.uid);
+    if (c) this.items.gained(r.to, c.id);
+    return { uid: r.uid, to: r.to };
+  }
+
+  private clairvoyantPick(v: PlayerView, priv: any): string[] {
+    const deck: Card[] = priv.deck;
+    const score = (c: Card) => this.value(c.id, this.myOrg, v);
+    return [...deck].sort((a, b) => score(b) - score(a)).slice(0, priv.count).map((c) => c.uid);
+  }
+
+  private revolutionDistribute(v: PlayerView, priv: any): Record<string, PlayerId> {
+    const pool: string[] = priv.pool;
+    const forced: string[] = priv.forced;
+    const origin: Record<string, PlayerId> = priv.origin;
+    const givers: PlayerId[] = priv.givers;
+    const idOf = (uid: string) => v.me!.hand.find((c) => c.uid === uid)?.id ?? 'unknown';
+    // Ценность карты uid у игрока p для моей команды.
+    const worth = (uid: string, p: PlayerId) => {
+      const id = idOf(uid);
+      const pA = p === this.id ? 1 : this.pAlly(p);
+      return pA * this.value(id, this.myOrg, v) - (1 - pA) * this.value(id, other(this.myOrg), v);
+    };
+    // Перебор распределений (игроков не больше 8): каждому отдавшему — ровно одна карта.
+    let best: { m: Record<string, PlayerId>; s: number } | null = null;
+    const used = new Set<string>();
+    const cur: Record<string, PlayerId> = {};
+    const free = pool.filter((u) => !forced.includes(u));
+    const receivers = forced.length ? givers.filter((g) => g !== this.id) : givers;
+    for (const u of forced) cur[u] = this.id;
+    let budget = 50000;
+    const rec = (i: number, s: number) => {
+      if (budget-- <= 0) return;
+      if (i === receivers.length) {
+        if (!best || s > best.s) best = { m: { ...cur }, s };
+        return;
+      }
+      const g = receivers[i];
+      for (const u of free) {
+        if (used.has(u)) continue;
+        used.add(u);
+        cur[u] = g;
+        rec(i + 1, s + worth(u, g));
+        used.delete(u);
+        delete cur[u];
+      }
+    };
+    rec(0, 0);
+    if (best) {
+      for (const [uid, p] of Object.entries((best as { m: Record<string, PlayerId> }).m)) if (p !== this.id) this.items.gained(p, idOf(uid));
+      return (best as { m: Record<string, PlayerId> }).m;
+    }
+    return Object.fromEntries(pool.map((u) => [u, origin[u]]));
+  }
+}
+
+/** Все id карт багажа (для проверок). */
+export const LUGGAGE_IDS = LUGGAGE.map((c) => c.id);
+
+/** Для отладки прогонов. */
+export function botAccuracy(b: Bot, v: PlayerView, truth: Record<PlayerId, Org>): number {
+  const x = b as any;
+  x.observe(v);
+  const others = v.players.filter((p) => p.id !== b.id);
+  let s = 0;
+  for (const p of others) {
+    const pa = x.b.pAlly(p.id);
+    s += truth[p.id] === truth[b.id] ? pa : 1 - pa;
+  }
+  return s / others.length;
+}
+
+export function botDebug(b: Bot, v: PlayerView): Record<string, unknown> {
+  const x = b as any;
+  x.observe(v);
+  const plan = x.declarePlan(v);
+  return { team: x.b.bestTeam(), items: x.myItemCount(v), plan: plan && { p: +plan.p.toFixed(2), items: plan.action.items.length } };
+}
