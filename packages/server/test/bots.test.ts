@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import { abandonGame, applyAction, applyTimeout } from '@kareta/engine';
+import type { GameState } from '@kareta/engine';
 import { Table } from '../src/table.ts';
+import type { GameRecord } from '../src/table.ts';
+
+/** Воспроизвести партию по записи. */
+function replay(rec: GameRecord): GameState {
+  let s = rec.initial;
+  for (const x of rec.actions) {
+    if ('p' in x) {
+      const r = applyAction(s, x.p, x.a);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    } else if ('timeout' in x) s = applyTimeout(s);
+    else s = abandonGame(s, x.abandon);
+  }
+  return s;
+}
 
 function fakeClock() {
   let now = 1000;
@@ -80,5 +97,32 @@ describe('боты за столом', () => {
     expect(t.state!.turnNumber).toBeGreaterThan(50);
     expect(types.has('attack') && types.has('tradeDone')).toBe(true);
     if (t.state!.status === 'finished') expect(t.state!.result?.reason).toBe('declared');
+  }, 120_000);
+
+  it('запись партии: сохраняется в конце и по ней партия воспроизводится до того же итога', () => {
+    const c = fakeClock();
+    const saved: GameRecord[] = [];
+    const t = new Table({ ...c.hooks, saveRecord: (r) => saved.push(r) });
+    t.join('Аня', 'a');
+    for (let i = 0; i < 3; i++) t.addBot(t.host!);
+    t.setTimers(t.host!, { turn: 5, tradeResponse: 5, support: 5, reaction: 5, choice: 5 });
+    t.start(t.host!, true);
+    let ticks = 0;
+    while (t.state!.status === 'playing' && ticks < 30000) {
+      c.advance(20);
+      ticks++;
+    }
+    if (t.state!.status === 'playing') {
+      expect(saved).toHaveLength(0);
+      t.dispose(); // стол закрылся посреди партии — запись всё равно сохраняется
+    }
+    expect(saved).toHaveLength(1);
+    const rec = saved[0];
+    expect(rec.seats.filter((s) => s.bot)).toHaveLength(3);
+    expect(rec.actions.some((x) => 'p' in x && x.bot)).toBe(true);
+    const s = replay(JSON.parse(JSON.stringify(rec)));
+    expect(s.log).toEqual(rec.final!.log);
+    expect(s.status).toBe(rec.final!.status);
+    expect(rec.finishedAt !== null).toBe(rec.final!.status === 'finished');
   }, 120_000);
 });

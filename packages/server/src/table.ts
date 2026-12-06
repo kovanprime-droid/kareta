@@ -53,10 +53,30 @@ export interface TableHooks {
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(h: unknown): void;
+  /** Сохранить запись партии (для разбора и обучения ботов). Нет — записи не сохраняются. */
+  saveRecord?: (rec: GameRecord) => void;
   /** Задержка хода бота, мс (по умолчанию 0,7–1,6 с, чтобы за ботом можно было следить). */
   botDelay?: () => number;
   /** Секретный ключ отладочного режима (переменная окружения DEBUG_KEY). Нет ключа — режим выключен. */
   debugKey?: string;
+}
+
+/**
+ * Запись партии: начальное состояние + все действия по порядку. Движок детерминирован,
+ * поэтому по записи партию можно воспроизвести шаг за шагом. В конце — полный журнал и руки всех.
+ */
+export interface GameRecord {
+  v: 1;
+  startedAt: string;
+  finishedAt: string | null;
+  seed: number;
+  debug: boolean;
+  timersOn: boolean;
+  seats: { id: string; name: string; bot: boolean }[];
+  initial: GameState;
+  /** t — мс от начала; a — действие игрока p; timeout — сработал таймер; abandon — партия прервана. */
+  actions: ({ t: number; p: string; a: Action; bot?: true } | { t: number; timeout: true } | { t: number; abandon: string[] })[];
+  final: GameState | null;
 }
 
 /** Запрос отладочной партии от хозяина стола. */
@@ -114,6 +134,9 @@ export class Table {
   /** Мозги ботов текущей партии. */
   private bots = new Map<string, Bot>();
   private botTimers: unknown[] = [];
+  /** Запись текущей партии. */
+  private rec: GameRecord | null = null;
+  private recStart = 0;
 
   constructor(private hooks: TableHooks) {}
 
@@ -309,6 +332,19 @@ export class Table {
     this.timersOn = !!timersOn;
     this.debug = !!debug;
     this.state = next;
+    this.recStart = this.hooks.now();
+    this.rec = {
+      v: 1,
+      startedAt: new Date(this.recStart).toISOString(),
+      finishedAt: null,
+      seed,
+      debug: !!debug,
+      timersOn: !!timersOn,
+      seats: this.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot })),
+      initial: structuredClone(next),
+      actions: [],
+      final: null,
+    };
     this.bots = new Map(this.seats.filter((s) => s.bot).map((s) => [s.id, new Bot(s.id, { seed: randomInt(1, 2 ** 31 - 1) })]));
     this.endPause(false);
     this.pauseCooldown.clear();
@@ -377,6 +413,7 @@ export class Table {
     const r = applyAction(this.state, seatId, action);
     if (!r.ok) return r.error ?? 'Нельзя';
     this.state = r.state;
+    this.rec?.actions.push({ t: this.hooks.now() - this.recStart, p: seatId, a: action, ...(this.isBot(seatId) ? { bot: true as const } : {}) });
     this.syncTimer();
     return null;
   }
@@ -432,6 +469,7 @@ export class Table {
     const s = this.state;
     if (!s || s.status !== 'playing' || !s.prompt || s.prompt.timerId !== timerId) return false;
     this.state = applyTimeout(s);
+    this.rec?.actions.push({ t: this.hooks.now() - this.recStart, timeout: true });
     this.syncTimer();
     return true;
   }
@@ -443,6 +481,7 @@ export class Table {
     const left = this.absent();
     if (!this.state || left.length === 0) return;
     this.state = abandonGame(this.state, left);
+    this.rec?.actions.push({ t: this.hooks.now() - this.recStart, abandon: [...left] });
     this.syncTimer();
     this.onTimeout();
   }
@@ -459,7 +498,22 @@ export class Table {
     return p ? p.players.filter((id) => !this.connected(id)) : [];
   }
 
+  /** Отдать запись партии на сохранение (один раз: в конце партии или при закрытии стола). */
+  private flushRecord(): void {
+    const rec = this.rec;
+    if (!rec || !this.state) return;
+    this.rec = null;
+    rec.final = structuredClone(this.state);
+    if (this.state.status === 'finished') rec.finishedAt = new Date(this.hooks.now()).toISOString();
+    try {
+      this.hooks.saveRecord?.(rec);
+    } catch {
+      // запись не важнее игры
+    }
+  }
+
   private syncTimer(): void {
+    if (this.state?.status === 'finished' && this.rec) this.flushRecord();
     this.syncTimerInner();
     this.scheduleBots();
   }
@@ -511,6 +565,8 @@ export class Table {
   }
 
   dispose(): void {
+    // Стол закрывается посреди партии — сохраняем то, что успели сыграть.
+    if (this.rec && this.rec.actions.length > 0) this.flushRecord();
     this.clearBots();
     this.clear();
     this.clearWait();

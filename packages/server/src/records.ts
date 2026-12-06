@@ -1,0 +1,55 @@
+// Записи партий в базе Supabase (таблица game_records), чтобы разбирать партии и учить ботов.
+// Настройка — переменные окружения SUPABASE_URL и SUPABASE_KEY (секретный ключ проекта).
+// Без них записи не сохраняются, игра работает как обычно.
+import type { GameRecord } from './table.ts';
+
+const TABLE = 'game_records';
+
+function config(): { url: string; key: string } | null {
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+  const key = process.env.SUPABASE_KEY?.trim();
+  return url && key ? { url, key } : null;
+}
+
+function headers(key: string): Record<string, string> {
+  const h: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
+  // Старые ключи (JWT) передаются ещё и как Bearer; новые sb_secret_… — только в apikey.
+  if (!key.startsWith('sb_')) h.Authorization = `Bearer ${key}`;
+  return h;
+}
+
+export function recordsEnabled(): boolean {
+  return config() !== null;
+}
+
+/** Сохранить запись. Ошибки только в лог сервера: запись не важнее игры. */
+export async function saveRecord(rec: GameRecord): Promise<void> {
+  const c = config();
+  if (!c) return;
+  try {
+    const res = await fetch(`${c.url}/rest/v1/${TABLE}`, {
+      method: 'POST',
+      headers: { ...headers(c.key), Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        players: rec.seats.length,
+        bots: rec.seats.filter((s) => s.bot).length,
+        finished: rec.finishedAt !== null,
+        winner: rec.final?.result?.winner ?? null,
+        reason: rec.final?.result?.reason ?? null,
+        record: rec,
+      }),
+    });
+    if (!res.ok) console.error('Запись партии не сохранена:', res.status, await res.text());
+  } catch (e) {
+    console.error('Запись партии не сохранена:', (e as Error).message);
+  }
+}
+
+/** Последние записи (для выгрузки по /records). */
+export async function loadRecords(limit: number): Promise<unknown[]> {
+  const c = config();
+  if (!c) return [];
+  const res = await fetch(`${c.url}/rest/v1/${TABLE}?select=*&order=id.desc&limit=${limit}`, { headers: headers(c.key) });
+  if (!res.ok) throw new Error(`Supabase ответил ${res.status}: ${await res.text()}`);
+  return (await res.json()) as unknown[];
+}
