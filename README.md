@@ -67,7 +67,8 @@ create table public.game_records (
   record jsonb not null
 );
 alter table public.game_records enable row level security;
-grant select, insert on public.game_records to service_role;
+grant all on table public.game_records to service_role;
+grant usage on schema public to service_role;
 grant usage on all sequences in schema public to service_role;
 ```
 
