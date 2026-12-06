@@ -231,7 +231,7 @@ export class Bot {
           this.usedProf.delete(P(e.target));
         }
         // Обменное свойство раскрывает карту: она теперь у получателя.
-        if (e.target !== me) this.items.gained(P(e.target), e.card as string);
+        if (e.target !== me && e.card !== 'bag_blank') this.items.gained(P(e.target), e.card as string);
         break;
       case 'combatItem': {
         const pl = P(e.player);

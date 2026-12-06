@@ -273,7 +273,9 @@ function effectPossible(s: GameState, e: EffectEntry): boolean {
 }
 
 function applyEffect(s: GameState, f: Frame, e: EffectEntry, params: any): void {
-  addLog(s, { type: 'tradeEffect', player: e.giver, card: e.id, target: e.receiver, viaMirror: !!e.viaMirror });
+  // Сумки в общем журнале без вида (Ключ или Кубок), чтобы остальные не узнали, какая это Сумка.
+  const shown = BAGS[e.id] ? 'bag_blank' : e.id;
+  addLog(s, { type: 'tradeEffect', player: e.giver, card: shown, target: e.receiver, viaMirror: !!e.viaMirror });
   switch (e.id) {
     case 'bag_a':
     case 'bag_b':
