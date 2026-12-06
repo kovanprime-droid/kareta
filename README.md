@@ -50,7 +50,7 @@
 - Каждая партия только живых людей (без ботов) в конце (или при закрытии стола посреди партии) сохраняется в Supabase, таблица `game_records`:
   начальное состояние, все действия по порядку (с пометкой «бот»/«таймаут»), итоговое состояние с журналом и руками всех.
   По записи партия воспроизводится движком шаг за шагом (см. `replay` в `packages/server/test/bots.test.ts`).
-- Переменные окружения сервера: `SUPABASE_URL`, `SUPABASE_KEY` (секретный ключ проекта), `RECORDS_KEY` (пароль выгрузки).
+- Переменные окружения сервера: `SUPABASE_URL` (вида https://xxxx.supabase.co), `SUPABASE_KEY` (секретный ключ проекта), `RECORDS_KEY` (пароль выгрузки).
   Без них записи не сохраняются, игра работает как обычно.
 - Выгрузка: `https://…/records?key=RECORDS_KEY&limit=50` — файл JSON с последними записями.
 - Таблица в Supabase (SQL Editor):
@@ -67,6 +67,8 @@ create table public.game_records (
   record jsonb not null
 );
 alter table public.game_records enable row level security;
+grant select, insert on public.game_records to service_role;
+grant usage on all sequences in schema public to service_role;
 ```
 
 ## Как поиграть локально

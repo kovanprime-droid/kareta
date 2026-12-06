@@ -6,7 +6,7 @@ import type { GameRecord } from './table.ts';
 const TABLE = 'game_records';
 
 function config(): { url: string; key: string } | null {
-  const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
   const key = process.env.SUPABASE_KEY?.trim();
   return url && key ? { url, key } : null;
 }
