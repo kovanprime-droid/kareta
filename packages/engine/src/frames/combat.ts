@@ -535,7 +535,7 @@ export const combatHandler: FrameHandler = {
           const winner = f.forced ?? (t.att > t.def ? f.att : t.def > t.att ? f.def : null);
           f.result = winner ? { winner, loser: winner === f.att ? f.def : f.att } : { tie: true };
           addLog(s, { type: 'combatResult', winner, attacker: f.att, ...t });
-          setStep(f, winner ? 'will' : s.deck.length > 0 ? 'tieClair' : 'tie');
+          setStep(f, winner ? 'choice' : s.deck.length > 0 ? 'tieClair' : 'tie');
         }
         return;
       case 'tieClair': {
@@ -550,12 +550,9 @@ export const combatHandler: FrameHandler = {
         cleanup(s, f);
         return;
       case 'will': {
+        // Сначала победитель выбрал (f.choice), теперь проигравший решает, отдать ли Завещание вместо этого.
         const L = f.result.loser;
-        if (!hasCard(s, L, 'will')) {
-          setStep(f, 'choice');
-          return;
-        }
-        setPrompt(s, f, 'giveWill', [L], 'choice', { player: L }, { [L]: {} });
+        setPrompt(s, f, 'giveWill', [L], 'choice', { player: L, winner: f.result.winner, choice: f.choice }, { [L]: {} });
         return;
       }
       case 'choice': {
@@ -708,20 +705,17 @@ export const combatHandler: FrameHandler = {
           transferFromHand(s, L, W, will.uid);
           addLog(s, { type: 'willGiven', from: L, to: W });
           setStep(f, 'insurer');
-        } else setStep(f, 'choice');
+        } else applyWinnerChoice(s, f);
         return;
       }
       case 'choice': {
         check(a.type === 'choose' && (a.value === 'info' || a.value === 'luggage'), 'Выберите: информация или багаж');
         const { winner: W, loser: L } = f.result;
         addLog(s, { type: 'winnerChoice', player: W, choice: a.value });
-        if (a.value === 'info') {
-          const l = player(s, L);
-          addPrivate(s, W, { type: 'sawInfo', player: L, affiliation: l.affiliation, profession: l.profession.id });
-          setStep(f, 'insurer');
-        } else {
-          setStep(f, hasCard(s, L, 'casket') ? 'casket' : 'take');
-        }
+        f.choice = a.value;
+        // Проигравший с Завещанием решает, отдать ли его, уже зная выбор победителя.
+        if (hasCard(s, L, 'will')) setStep(f, 'will');
+        else applyWinnerChoice(s, f);
         return;
       }
       case 'casket': {
@@ -802,3 +796,15 @@ export const combatHandler: FrameHandler = {
 };
 
 export { removeFromHand, giveCard };
+
+/** Выполнить выбор победителя (информация или багаж), если проигравший не отдал Завещание. */
+function applyWinnerChoice(s: GameState, f: Frame): void {
+  const { winner: W, loser: L } = f.result;
+  if (f.choice === 'info') {
+    const l = player(s, L);
+    addPrivate(s, W, { type: 'sawInfo', player: L, affiliation: l.affiliation, profession: l.profession.id });
+    setStep(f, 'insurer');
+  } else {
+    setStep(f, hasCard(s, L, 'casket') ? 'casket' : 'take');
+  }
+}

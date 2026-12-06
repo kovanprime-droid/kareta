@@ -125,6 +125,7 @@ function PromptInner({ g, nm, send }: { g: PlayerView; nm: (id: string) => strin
   const p = g.prompt!;
   const ctx: Ctx = { g, nm, act: (a) => send('action', a) };
   const priv = (p.private ?? {}) as Any;
+  const pub = (p.public ?? {}) as Any;
   switch (p.kind) {
     case 'turn':
       return <Turn {...ctx} priv={priv} />;
@@ -200,7 +201,11 @@ function PromptInner({ g, nm, send }: { g: PlayerView; nm: (id: string) => strin
     case 'giveWill':
       return (
         <div>
-          <p>Вы проиграли. Отдать Завещание победителю вместо его выбора?</p>
+          <p>
+            Вы проиграли. {nm(pub.winner)} выбирает:{' '}
+            <b>{pub.choice === 'luggage' ? 'забрать карту из вашего багажа' : 'посмотреть вашу принадлежность и профессию'}</b>.
+          </p>
+          <p>Отдать Завещание победителю вместо этого?</p>
           <button onClick={() => ctx.act({ type: 'choose', value: true })}>Да, отдать Завещание</button>{' '}
           <button onClick={() => ctx.act({ type: 'choose', value: false })}>Нет</button>
         </div>

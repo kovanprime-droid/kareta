@@ -385,16 +385,32 @@ describe('Стычка (спецификация 5)', () => {
     expect(hand(s, P(0))).toEqual(['casket', 'dagger']);
   });
 
-  it('Завещание заменяет выбор победителя', () => {
+  it('Завещание заменяет выбор победителя: сначала победитель выбирает, потом проигравший решает', () => {
     let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['will', 'victory_a'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
     s = attack(s, P(0), P(1));
     s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
     s = okAll(okAll(s));
+    expect(s.prompt?.kind).toBe('winnerChoice');
+    s = act(s, P(0), { type: 'choose', value: 'luggage' });
     expect(s.prompt?.kind).toBe('giveWill');
+    expect(s.prompt?.public).toMatchObject({ player: P(1), winner: P(0), choice: 'luggage' });
     s = act(s, P(1), { type: 'choose', value: true });
     s = okAll(s);
     expect(hand(s, P(0))).toEqual(['dagger', 'will']);
-    expect(lastLog(s, 'winnerChoice')).toBeUndefined();
+    expect(hand(s, P(1))).toEqual(['victory_a']);
+    expect(priv(s, P(0), 'sawHand')).toBeUndefined();
+  });
+
+  it('Завещание не отдано — выполняется выбор победителя', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['will', 'victory_a'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'info' });
+    expect(s.prompt?.kind).toBe('giveWill');
+    s = act(s, P(1), { type: 'choose', value: false });
+    expect(priv(s, P(0), 'sawInfo')).toMatchObject({ player: P(1) });
+    expect(hand(s, P(1))).toEqual(['victory_a', 'will']);
   });
 
   it('Страховщик: проиграв, берёт карту из колоды после действия победителя', () => {
