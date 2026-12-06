@@ -138,6 +138,14 @@ export class KaretaRoom extends Room {
       if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.chooseAvatar(this.seat(client), typeof msg?.id === 'string' ? msg.id : null));
     });
+    this.onMessage('addBot', (client) => {
+      if (this.spectatorBlocked(client)) return;
+      this.reply(client, this.table.addBot(this.seat(client)));
+    });
+    this.onMessage('removeBot', (client, msg: { id?: unknown }) => {
+      if (this.spectatorBlocked(client)) return;
+      this.reply(client, this.table.removeBot(this.seat(client), msg?.id));
+    });
     this.onMessage('toLobby', (client) => {
       if (this.spectatorBlocked(client)) return;
       this.reply(client, this.table.toLobby(this.seat(client)));

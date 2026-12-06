@@ -1,6 +1,6 @@
 // Стол: лобби + партия + таймеры. Без сети, чтобы проверять автотестами.
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { DEFAULT_TIMERS, abandonGame, applyAction, applyTimeout, characterIds, createGame, getPlayerView, getSpectatorView } from '@kareta/engine';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { Bot, DEFAULT_TIMERS, abandonGame, timeoutActions, applyAction, applyTimeout, characterIds, createGame, getPlayerView, getSpectatorView } from '@kareta/engine';
 import type { Action, GameState, PlayerView, Rig, TimerKind } from '@kareta/engine';
 
 export interface Seat {
@@ -10,6 +10,8 @@ export interface Seat {
   connected: boolean;
   /** Выбранная в лобби аватарка (персонаж). Нет — случайная при старте. */
   characterId?: string;
+  /** Место занимает бот (играет сервер). */
+  bot?: boolean;
 }
 
 /** Зритель: смотрит партию, не участвуя (решения 9.1–9.2). */
@@ -27,7 +29,7 @@ export interface TableView {
   spectators: { id: string; name: string }[];
   phase: 'lobby' | 'game';
   host: string | null;
-  seats: { id: string; name: string; connected: boolean; characterId?: string }[];
+  seats: { id: string; name: string; connected: boolean; characterId?: string; bot?: boolean }[];
   timersOn: boolean;
   /** Длительность таймеров в секундах (настраивает хозяин стола в лобби). */
   timers: Record<TimerKind, number>;
@@ -51,6 +53,8 @@ export interface TableHooks {
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(h: unknown): void;
+  /** Задержка хода бота, мс (по умолчанию 0,7–1,6 с, чтобы за ботом можно было следить). */
+  botDelay?: () => number;
   /** Секретный ключ отладочного режима (переменная окружения DEBUG_KEY). Нет ключа — режим выключен. */
   debugKey?: string;
 }
@@ -80,6 +84,7 @@ export const PAUSE_COOLDOWN_MS = 5 * 60 * 1000;
 /** Пределы настройки таймеров, секунды. */
 export const TIMER_MIN = 5;
 export const TIMER_MAX = 600;
+export const BOT_NAMES = ['Бот Альфа', 'Бот Бета', 'Бот Гамма', 'Бот Дельта', 'Бот Эпсилон', 'Бот Зета', 'Бот Эта', 'Бот Тета'];
 
 export class Table {
   seats: Seat[] = [];
@@ -106,7 +111,73 @@ export class Table {
   /** Когда каждому игроку снова можно ставить паузу. */
   pauseCooldown = new Map<string, number>();
 
+  /** Мозги ботов текущей партии. */
+  private bots = new Map<string, Bot>();
+  private botTimers: unknown[] = [];
+
   constructor(private hooks: TableHooks) {}
+
+  /** Хозяин стола добавляет бота (только в лобби). */
+  addBot(by: string): string | null {
+    if (by !== this.host) return 'Добавить бота может только хозяин стола';
+    if (this.state) return 'Ботов можно добавлять только в лобби';
+    if (this.seats.length >= MAX_PLAYERS) return 'За столом уже 8 игроков';
+    const taken = new Set(this.seats.map((s) => s.name.toLowerCase()));
+    const name = BOT_NAMES.find((n) => !taken.has(n.toLowerCase())) ?? `Бот ${this.seq + 1}`;
+    this.seats.push({ id: `p${++this.seq}`, name, key: randomBytes(16).toString('hex'), connected: true, bot: true });
+    return null;
+  }
+
+  /** Хозяин стола убирает бота (только в лобби). */
+  removeBot(by: string, seatId: unknown): string | null {
+    if (by !== this.host) return 'Убрать бота может только хозяин стола';
+    if (this.state) return 'Ботов можно убирать только в лобби';
+    const seat = this.seats.find((s) => s.id === seatId && s.bot);
+    if (!seat) return 'Нет такого бота';
+    this.seats = this.seats.filter((s) => s !== seat);
+    return null;
+  }
+
+  isBot(seatId: string): boolean {
+    return !!this.seats.find((s) => s.id === seatId)?.bot;
+  }
+
+  private clearBots(): void {
+    for (const h of this.botTimers) this.hooks.clearTimer(h);
+    this.botTimers = [];
+  }
+
+  /** Запланировать ответы ботов на текущий запрос. */
+  private scheduleBots(): void {
+    this.clearBots();
+    const s = this.state;
+    if (!s || s.status !== 'playing' || !s.prompt || this.pause) return;
+    for (const pid of s.prompt.players) {
+      if (!this.bots.has(pid)) continue;
+      const ms = this.hooks.botDelay ? this.hooks.botDelay() : 700 + randomInt(900);
+      this.botTimers.push(this.hooks.setTimer(() => this.botMove(pid), ms));
+    }
+  }
+
+  /** Ход бота: он видит только свой вид игры и ходит обычным действием. */
+  private botMove(pid: string): void {
+    const s = this.state;
+    const bot = this.bots.get(pid);
+    if (!s || !bot || s.status !== 'playing' || !s.prompt?.players.includes(pid) || this.pause) return;
+    let err: string | null = 'нет решения';
+    try {
+      const action = bot.decide(getPlayerView(s, pid));
+      if (action) err = this.act(pid, action);
+    } catch (e) {
+      err = String((e as Error)?.message ?? e);
+    }
+    if (err) {
+      // Бот не справился — действие по таймауту (как у человека, который не ответил).
+      const t = this.state && timeoutActions(this.state).find((x) => x.pid === pid);
+      if (t) this.act(pid, t.action);
+    }
+    this.onTimeout();
+  }
 
   /** Вход за стол по нику. key — секрет вкладки, чтобы после перезагрузки вернуться на своё место. */
   join(rawName: string, key: string): { ok: true; seat: Seat } | { ok: false; error: string } {
@@ -187,7 +258,7 @@ export class Table {
       this.seats = this.seats.filter((s) => s !== seat);
     }
     if (this.host === seatId || !this.seats.some((s) => s.id === this.host)) {
-      this.host = (this.seats.find((s) => s.connected) ?? this.seats[0])?.id ?? null;
+      this.host = (this.seats.find((s) => s.connected && !s.bot) ?? this.seats.find((s) => !s.bot))?.id ?? null;
     }
     this.syncTimer();
   }
@@ -238,6 +309,7 @@ export class Table {
     this.timersOn = !!timersOn;
     this.debug = !!debug;
     this.state = next;
+    this.bots = new Map(this.seats.filter((s) => s.bot).map((s) => [s.id, new Bot(s.id, { seed: randomInt(1, 2 ** 31 - 1) })]));
     this.endPause(false);
     this.pauseCooldown.clear();
     if (prev === null) {
@@ -323,6 +395,7 @@ export class Table {
       this.frozen = { timerId: this.timerFor, ms: Math.max(1000, this.deadline - now) };
     this.clear();
     this.clearWait();
+    this.clearBots();
     this.pause = { by: seatId, deadline: now + PAUSE_MS };
     this.pauseTimer = this.hooks.setTimer(() => {
       this.pauseTimer = null;
@@ -387,6 +460,11 @@ export class Table {
   }
 
   private syncTimer(): void {
+    this.syncTimerInner();
+    this.scheduleBots();
+  }
+
+  private syncTimerInner(): void {
     if (this.pause) {
       // На паузе всё стоит; таймеры запустятся заново, когда её снимут.
       if (this.state?.status !== 'playing') this.endPause(false);
@@ -433,6 +511,7 @@ export class Table {
   }
 
   dispose(): void {
+    this.clearBots();
     this.clear();
     this.clearWait();
     this.endPause(false);
@@ -447,7 +526,7 @@ export class Table {
       spectators: this.spectators.filter((x) => x.connected).map((x) => ({ id: x.id, name: x.name })),
       phase: this.state ? 'game' : 'lobby',
       host: this.host,
-      seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected, characterId: s.characterId })),
+      seats: this.seats.map((s) => ({ id: s.id, name: s.name, connected: s.connected, characterId: s.characterId, ...(s.bot ? { bot: true } : {}) })),
       timersOn: this.timersOn,
       timers: { ...this.timers },
       esChe: this.esChe,

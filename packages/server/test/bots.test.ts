@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { Table } from '../src/table.ts';
+
+function fakeClock() {
+  let now = 1000;
+  const timers: { at: number; fn: () => void; id: number }[] = [];
+  let seq = 0;
+  return {
+    hooks: {
+      now: () => now,
+      setTimer: (fn: () => void, ms: number) => {
+        const t = { at: now + ms, fn, id: ++seq };
+        timers.push(t);
+        return t.id;
+      },
+      clearTimer: (h: unknown) => {
+        const i = timers.findIndex((t) => t.id === h);
+        if (i >= 0) timers.splice(i, 1);
+      },
+      botDelay: () => 10,
+    },
+    advance(ms: number) {
+      now += ms;
+      for (const t of [...timers].sort((a, b) => a.at - b.at)) {
+        if (t.at <= now && timers.includes(t)) {
+          timers.splice(timers.indexOf(t), 1);
+          t.fn();
+        }
+      }
+    },
+  };
+}
+
+describe('боты за столом', () => {
+  it('хозяин добавляет и убирает ботов в лобби; другие не могут', () => {
+    const c = fakeClock();
+    const t = new Table(c.hooks);
+    t.join('Аня', 'a');
+    t.join('Боря', 'b');
+    expect(t.addBot(t.seats[1].id)).toMatch(/хозяин/);
+    expect(t.addBot(t.host!)).toBeNull();
+    expect(t.addBot(t.host!)).toBeNull();
+    expect(t.seats.map((s) => s.name)).toEqual(['Аня', 'Боря', 'Бот Альфа', 'Бот Бета']);
+    expect(t.viewFor(t.host!).seats[2].bot).toBe(true);
+    expect(t.removeBot(t.seats[1].id, t.seats[2].id)).toMatch(/хозяин/);
+    expect(t.removeBot(t.host!, t.seats[1].id)).toMatch(/Нет такого бота/);
+    expect(t.removeBot(t.host!, t.seats[2].id)).toBeNull();
+    expect(t.seats.map((s) => s.name)).toEqual(['Аня', 'Боря', 'Бот Бета']);
+    // Ник бота занят.
+    expect(t.join('Бот Бета', 'x')).toMatchObject({ ok: false });
+    for (let i = 0; i < 5; i++) t.addBot(t.host!);
+    expect(t.seats).toHaveLength(8);
+    expect(t.addBot(t.host!)).toMatch(/8/);
+  });
+
+  it('хозяин уходит — хозяином становится человек, а не бот', () => {
+    const c = fakeClock();
+    const t = new Table(c.hooks);
+    t.join('Аня', 'a');
+    t.addBot(t.host!);
+    t.join('Боря', 'b');
+    t.disconnect(t.seats[0].id);
+    expect(t.seats.find((s) => s.id === t.host)?.name).toBe('Боря');
+  });
+
+  it('партия человека с ботами идёт: боты ходят сами, человек — по таймауту', () => {
+    const c = fakeClock();
+    const t = new Table(c.hooks);
+    t.join('Аня', 'a');
+    for (let i = 0; i < 4; i++) t.addBot(t.host!);
+    t.setTimers(t.host!, { turn: 5, tradeResponse: 5, support: 5, reaction: 5, choice: 5 });
+    expect(t.start(t.host!, true)).toBeNull();
+    let ticks = 0;
+    while (t.state!.status === 'playing' && ticks < 200000) {
+      c.advance(20);
+      ticks++;
+    }
+    // Партия может затянуться (команды держат чужие предметы), но боты должны играть: атаки, обмены, ходы.
+    const types = new Set(t.state!.log.map((e) => e.type));
+    expect(t.state!.turnNumber).toBeGreaterThan(50);
+    expect(types.has('attack') && types.has('tradeDone')).toBe(true);
+    if (t.state!.status === 'finished') expect(t.state!.result?.reason).toBe('declared');
+  }, 120_000);
+});
