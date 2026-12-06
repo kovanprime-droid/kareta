@@ -398,12 +398,39 @@ function useHotkeys() {
   }, []);
 }
 
+/**
+ * Панель решения не должна прятаться под закреплённой снизу панелью руки:
+ * при новом запросе (и когда панель меняет размер) прокручиваем страницу так, чтобы она была видна целиком.
+ */
+function useKeepVisible(key: string) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const r = el.getBoundingClientRect();
+      const hand = document.querySelector('.mine-area');
+      const bottom = hand ? hand.getBoundingClientRect().top : window.innerHeight;
+      const top = 8;
+      if (r.bottom > bottom - 8) window.scrollBy({ top: Math.min(r.bottom - bottom + 12, r.top - top), behavior: 'smooth' });
+      else if (r.top < top) window.scrollBy({ top: r.top - top, behavior: 'smooth' });
+    };
+    fit();
+    const ro = new ResizeObserver(() => fit());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [key]);
+  return ref;
+}
+
 function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   const g = v.game;
   const now = useNow(skew);
   useSounds(g);
   useHotkeys();
   const phone = useMedia(PHONE_QUERY);
+  const gp = g?.prompt;
+  const dialogRef = useKeepVisible(gp ? `${gp.timerId}:${gp.kind}:${gp.mine}` : '');
   if (!g) return <div className="panel">Вы не участвуете в этой партии.</div>;
   const nm = (id: string) => g.players.find((p) => p.id === id)?.name ?? v.seats.find((s) => s.id === id)?.name ?? id;
   const left = v.deadline ? Math.max(0, Math.ceil((v.deadline - now) / 1000)) : null;
@@ -449,7 +476,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
         <GameOver g={g} v={v} nm={nm} send={send} />
       ) : (
         p && (
-          <div className={'dialog' + (p.mine ? ' mine' : '')}>
+          <div ref={dialogRef} className={'dialog' + (p.mine ? ' mine' : '')}>
             <div className="prompthead">
               <b>{describePrompt(g, nm)}</b>
               {left !== null && <span className={'timer' + (left <= 5 ? ' low' : '')}>⏱ {left} с</span>}
