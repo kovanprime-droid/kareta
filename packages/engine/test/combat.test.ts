@@ -77,6 +77,20 @@ describe('Стычка (спецификация 5)', () => {
     reject(s, P(0), { type: 'playProfession' }, 'нет доступного Провидца');
   });
 
+  it('поддержка всегда по часовой от защищающегося, даже после Компаса', () => {
+    for (const d of [1, -1] as const) {
+      let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }, { hand: ['dagger'] }, { hand: ['gloves'] }] });
+      s.direction = d;
+      s = declareAttack(s, P(0), P(2));
+      const order: string[] = [];
+      while (s.prompt?.kind === 'support') {
+        order.push(s.prompt.players[0]);
+        s = act(s, s.prompt.players[0], { type: 'support', side: 'none' });
+      }
+      expect(order).toEqual([P(3), P(4), P(5), P(1)]);
+    }
+  });
+
   it('ничья при пустой колоде — вопроса про Провидца нет', () => {
     let s = scenario({ players: [{ prof: 'clairvoyant', hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }], deck: [], deckExact: true });
     s = attack(s, P(0), P(1));

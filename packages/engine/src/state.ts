@@ -76,11 +76,11 @@ export function nextPlayer(s: GameState, id: PlayerId, dir = s.direction): Playe
   return s.players[(seatOf(s, id) + dir + n) % n].id;
 }
 /** Все игроки по порядку, начиная со следующего после id (сам id в конце). */
-export function playersAfter(s: GameState, id: PlayerId): PlayerId[] {
+export function playersAfter(s: GameState, id: PlayerId, dir = s.direction): PlayerId[] {
   const res: PlayerId[] = [];
   let cur = id;
   for (let i = 0; i < s.players.length; i++) {
-    cur = nextPlayer(s, cur);
+    cur = nextPlayer(s, cur, dir);
     res.push(cur);
   }
   return res;

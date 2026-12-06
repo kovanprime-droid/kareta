@@ -59,7 +59,8 @@ export function startCombat(s: GameState, att: PlayerId, def: PlayerId, quiet = 
     att,
     def,
     step: quiet ? 'quiet' : 'defPriest',
-    queue: playersAfter(s, def).filter((p) => p !== att && p !== def),
+    // Поддержка всегда по часовой стрелке от защищающегося, независимо от направления хода (Компас не влияет).
+    queue: playersAfter(s, def, 1).filter((p) => p !== att && p !== def),
     supporters: [] as { p: PlayerId; side: Side }[],
     removed: [] as PlayerId[],
     joinedBriber: false,
