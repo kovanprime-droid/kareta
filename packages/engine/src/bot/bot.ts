@@ -433,6 +433,7 @@ export class Bot {
       case 'shotgun':
       case 'weather_vane':
       case 'net':
+      case 'rum': // автор: Ром — одноразовый, как остальные одноразовые
         return 6;
       case 'poison_ring':
         return 5.5;
@@ -450,8 +451,6 @@ export class Bot {
       // Компас: несколько ходов подряд, оттянуть атаку опасного противника, передать ход себе/союзнику.
       case 'compass':
         return 5.5;
-      case 'rum':
-        return 3;
       case 'will':
         return 2.5;
       case 'casket':
