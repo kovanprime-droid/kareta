@@ -41,7 +41,7 @@ export const EV: Record<string, number> = {
 };
 
 /** Насколько осторожно считать вероятности при объявлении победы. */
-export let DECLARE_TEMPER = 0.5;
+export let DECLARE_TEMPER = 0.4;
 export function setDeclareTemper(x: number): void {
   DECLARE_TEMPER = x;
 }
@@ -892,11 +892,14 @@ export class Bot {
     const col = this.collector(v);
     const teamKnown = this.b!.bestTeam().p > 0.85;
     let best: { a: Action; score: number } | null = null;
+    // Лучший обмен с уверенным союзником картой, которую ему не вредно получить.
+    let bestAlly: { a: Action; score: number } | null = null;
     for (const p of this.others(v)) {
       const pA = this.pAlly(p);
       const refused = this.refusals.get(p) ?? 0;
       for (const c of hand) {
         let s = this.giveScore(c.id, p, v);
+        const raw = s;
         // Обменные свойства, которые сыграю я: Монокль — узнать принадлежность, Грамота — руку.
         if (c.id === 'monocle') s += 6 * this.uncertainty(p);
         if (c.id === 'privilege') s += 2 + (pA > 0.7 ? 2 : 0) + 2 * this.uncertainty(p);
@@ -927,7 +930,14 @@ export class Bot {
         const k = `${p}:${c.id}`;
         s -= 1.5 * (this.offered.get(k) ?? 0);
         if (!best || s > best.score) best = { a: { type: 'trade', partner: p, uid: c.uid }, score: s };
+        if (pA > 0.85 && !BAD.has(c.id) && raw > -3 && (!bestAlly || s > bestAlly.score)) bestAlly = { a: { type: 'trade', partner: p, uid: c.uid }, score: s };
       }
+    }
+    // Правило автора: обмен с союзником важнее, чем сбросить плохую карту противнику.
+    if (bestAlly && best && best !== bestAlly && bestAlly.score > -2) {
+      const b = best.a as Extract<Action, { type: 'trade' }>;
+      const bc = hand.find((x) => x.uid === b.uid)!;
+      if (this.pAlly(b.partner) <= 0.85 && (BAD.has(bc.id) || best.score - bestAlly.score < 6)) return { a: bestAlly.a, score: Math.max(best.score, 1) + 0.5 };
     }
     return best;
   }
