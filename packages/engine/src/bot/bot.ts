@@ -19,6 +19,10 @@ export const EV: Record<string, number> = {
   supportAgainst: 0.5,
   attack: 0.8, // Автор: в начале все нападают на всех ради ничьей — атака мало что говорит
   tradeOffer: 1.05,
+  // Обмен состоялся между двумя другими игроками (обе стороны согласились).
+  tradeDone: 1.15,
+  // Видно, что X отдал Сумку Y: Сумку отдают союзнику (автор).
+  bagSeen: 1.8,
   // Автор: отказ в обмене — не показатель (хороший обмен примут и от противника).
   tradeRefused: 1,
   badAnswer: 0.85,
@@ -41,7 +45,7 @@ export const EV: Record<string, number> = {
 };
 
 /** Насколько осторожно считать вероятности при объявлении победы. */
-export let DECLARE_TEMPER = 0.4;
+export let DECLARE_TEMPER = 0.35;
 export function setDeclareTemper(x: number): void {
   DECLARE_TEMPER = x;
 }
@@ -120,6 +124,10 @@ export class Bot {
   private hands = new Map<PlayerId, number>();
   /** Кто уже сыграл свою профессию «раз за игру». */
   private usedProf = new Set<PlayerId>();
+  /** Когда бот последний раз видел руку игрока (Грамота и т.п.). */
+  private sawHandAt = new Map<PlayerId, number>();
+  /** От кого и на каком ходу пришла карта (по id), чтобы не гонять её туда-обратно. */
+  private gotFrom = new Map<string, { from: PlayerId; turn: number }>();
   private view: PlayerView | null = null;
 
   constructor(id: PlayerId, opts: BotOptions = {}) {
@@ -191,8 +199,8 @@ export class Bot {
         const mine = e.side === 'att' ? c.att : c.def;
         const theirs = e.side === 'att' ? c.def : c.att;
         if (pl === me) break;
-        b.sameTeam(pl, mine, EV.support);
-        b.sameTeam(pl, theirs, EV.supportAgainst);
+        b.sameTeam(pl, mine, EV.support, true);
+        b.sameTeam(pl, theirs, EV.supportAgainst, true);
         break;
       }
       case 'quietFull':
@@ -210,6 +218,7 @@ export class Bot {
       case 'tradeDone': {
         const from = P(e.from);
         const to = P(e.to);
+        if (from !== me && to !== me && !e.reseller) b.sameTeam(from, to, EV.tradeDone);
         const res = e.reseller ? P(e.reseller) : null;
         for (const x of [from, to, ...(res ? [res] : [])]) {
           if (x === me) continue;
@@ -226,6 +235,7 @@ export class Bot {
         this.usedProf.delete(P(e.player));
         break;
       case 'tradeEffect':
+        if (e.card === 'bag_blank' && e.player !== me && e.target !== me) b.sameTeam(P(e.player), P(e.target), EV.bagSeen);
         if (e.card === 'tome' || e.card === 'brick' || e.card === 'coat' || e.card === 'chaplet') {
           this.usedProf.delete(P(e.player));
           this.usedProf.delete(P(e.target));
@@ -329,6 +339,7 @@ export class Bot {
         b.knowOrg(P(e.player), e.affiliation as Org);
         break;
       case 'sawHand':
+        this.sawHandAt.set(P(e.player), this.view?.turnNumber ?? 0);
         this.items.see(P(e.player), e.cards as string[]);
         this.inferFromHand(P(e.player), e.cards as string[]);
         break;
@@ -357,6 +368,7 @@ export class Bot {
       case 'received': {
         const from = P(e.from);
         const card = e.card as string;
+        this.gotFrom.set(card, { from, turn: this.view?.turnNumber ?? 0 });
         this.items.lostKnown(from, card);
         // Сам выбор карты в обмене — свидетельство; при пределе руки и т.п. — слабее.
         const strong = this.trade !== null && (this.trade.from === from || this.trade.to === from);
@@ -634,6 +646,13 @@ export class Bot {
   // ---------------------------------------------------------------- победа
 
   /** Лучшее объявление победы и вероятность, что оно верное. */
+  /** Порог уверенности для объявления. Вчетвером (двое на двое) вариантов состава мало, ложных «стай» не бывает —
+   * можно чуть смелее; прогоны: 0 ошибок на 30 партиях вчетвером при 0.92, а при 5+ игроках нужен 0.95. */
+  private declareNeed(v: PlayerView): number {
+    const c = this.opts.declareConfidence;
+    return v.players.length <= 4 ? Math.min(c, 0.92) : c;
+  }
+
   private declarePlan(v: PlayerView): { action: Action; p: number } | null {
     // Объявление необратимо: считаем осторожно, поведение весит вдвое меньше твёрдых фактов.
     this.b!.temper = DECLARE_TEMPER;
@@ -765,7 +784,7 @@ export class Bot {
     // Объявление победы.
     if (main.includes('declare')) {
       const plan = this.declarePlan(v);
-      if (plan && plan.p >= this.opts.declareConfidence) return plan.action;
+      if (plan && plan.p >= this.declareNeed(v)) return plan.action;
     }
 
     const options: { a: Action; score: number }[] = [];
@@ -879,7 +898,22 @@ export class Bot {
     const need = this.b!.pMinority() > 0.5 ? 2 : 3;
     if (this.myItemCount(v) < need) return false;
     const plan = this.declarePlan(v);
-    return !!plan && plan.p < this.opts.declareConfidence;
+    return !!plan && plan.p < this.declareNeed(v);
+  }
+
+  /** Руку игрока видел недавно — Грамота сейчас ничего нового не даст. */
+  private privilegeGain(p: PlayerId, v: PlayerView): number {
+    const at = this.sawHandAt.get(p);
+    return at !== undefined && v.turnNumber - at < 12 ? 0 : 1;
+  }
+
+  /** Карта недавно пришла от этого игрока: не возвращаем её туда-обратно (кроме явного противника). */
+  private bounceBack(id: string, p: PlayerId, v: PlayerView): number {
+    const g = this.gotFrom.get(id);
+    if (!g || g.from !== p || v.turnNumber - g.turn > 12) return 0;
+    // Сумку союзнику туда-обратно передавать полезно: оба добирают карты.
+    if (BAGS[id] && this.pAlly(p) > 0.85) return 0;
+    return this.pAlly(p) < 0.2 && BAD.has(id) ? 0 : 3;
   }
 
   private hand(v: PlayerView, p: PlayerId): number {
@@ -887,7 +921,8 @@ export class Bot {
   }
 
   private bestTrade(v: PlayerView): { a: Action; score: number } | null {
-    const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && !(c.id === 'bribe' && v.me!.bribe?.role === 'bribed'));
+    // Взятку в обмен не предлагаем вовсе: её никто не примет, а ход пропадёт (автор).
+    const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && c.id !== 'bribe');
     if (!hand.length) return null;
     const col = this.collector(v);
     const teamKnown = this.b!.bestTeam().p > 0.85;
@@ -902,14 +937,16 @@ export class Bot {
         const raw = s;
         // Обменные свойства, которые сыграю я: Монокль — узнать принадлежность, Грамота — руку.
         if (c.id === 'monocle') s += 6 * this.uncertainty(p);
-        if (c.id === 'privilege') s += 2 + (pA > 0.7 ? 2 : 0) + 2 * this.uncertainty(p);
+        if (c.id === 'privilege') s += this.privilegeGain(p, v) * (2 + (pA > 0.7 ? 2 : 0) + 2 * this.uncertainty(p));
+        s -= this.bounceBack(c.id, p, v);
         if (BAGS[c.id] && v.deckCount > 0) {
           // Сумка даёт мне добрать карту; отдать её союзнику — первый приоритет (автор).
-          s += 1 + 6 * Math.max(0, pA - 0.5) * 2;
+          // Союзник известен — Сумку ему важнее любой атаки и прочих обменов (они с союзником добирают карты по очереди).
+          s += 1 + 6 * Math.max(0, pA - 0.5) * 2 + (pA > 0.85 ? 12 : 0);
           // Негласное правило: не оставляем противника без Сумки, пока в колоде 5+ карт.
           // Обе Сумки у меня — отдаю противнику Сумку своей организации, Сумку противника оставляю себе.
           const bothMine = hand.filter((x) => BAGS[x.id]).length >= 2;
-          if (bothMine && v.deckCount >= 5) s += BAGS[c.id] === this.myOrg ? (1 - pA) * 25 : -10;
+          if (bothMine && v.deckCount >= 5 && pA <= 0.85) s += BAGS[c.id] === this.myOrg ? (1 - pA) * 25 : -10;
         }
         // Куртка: сменить свою слабую или использованную профессию; Чётки — помочь в этом союзнику.
         if (c.id === 'coat' && this.myProfWeak(v)) s += 4;
@@ -997,13 +1034,19 @@ export class Bot {
         // Союзник просит (предложил не свой предмет), а у меня один свой предмет — отдаю ему.
         if (VICTORY[c.id] === this.myOrg && from === this.collector(v) && from !== this.id && pA > 0.85) s += 4;
         if (c.id === 'monocle') s += 6 * this.uncertainty(from);
-        if (c.id === 'privilege') s += 2 + 2 * this.uncertainty(from);
+        if (c.id === 'privilege') s += this.privilegeGain(from, v) * (2 + 2 * this.uncertainty(from));
+        // Отвечать той же картой (Кубок на Кубок) — пустой обмен.
+        if (c.id === offered.id) s -= 3;
+        // Союзнику в ответ — Сумку (оба добираем карты), если её можно отдать.
+        if (BAGS[c.id] && v.deckCount > 0 && pA > 0.85) s += 8;
         return { uid, s };
       })
       .sort((a, b) => b.s - a.s);
     const resp = scored.slice(0, priv.count).map((x) => x.uid);
     const gain = this.value(offered.id, this.myOrg, v, mine) + (offered.id === 'monocle' || offered.id === 'privilege' ? -1.5 * (1 - pA) : 0);
     const respCost = scored.slice(0, priv.count).reduce((s, x) => s + x.s, 0);
+    // Взятку не принимаем никогда: принявший обязан поддержать того, кто её дал (решение автора от 10.12).
+    if (priv.canRefuse && offered.id === 'bribe') return { type: 'refuse' };
     if (priv.canRefuse) {
       const total = gain + respCost;
       // Противнику отказываем, если обмен не выгоден явно.
@@ -1341,7 +1384,9 @@ export class Bot {
       for (const uid of uids) {
         const c = hand.get(uid);
         if (!c) continue;
-        const s = this.giveScore(c.id, to, v);
+        let s = this.giveScore(c.id, to, v);
+        // Слить Взятку при пределе руки или по Секстанту — первый приоритет, лучше противнику (автор).
+        if (c.id === 'bribe') s += 100 - 20 * this.pAlly(to);
         if (!best || s > best.s) best = { uid, to, s };
       }
     }
