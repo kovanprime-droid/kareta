@@ -57,14 +57,14 @@ describe('боты за столом', () => {
     expect(t.addBot(t.seats[1].id)).toMatch(/хозяин/);
     expect(t.addBot(t.host!)).toBeNull();
     expect(t.addBot(t.host!)).toBeNull();
-    expect(t.seats.map((s) => s.name)).toEqual(['Аня', 'Боря', 'Бот Альфа', 'Бот Бета']);
+    expect(t.seats.map((s) => s.name)).toEqual(['Аня', 'Боря', 'Альфа Бот', 'Бета Бот']);
     expect(t.viewFor(t.host!).seats[2].bot).toBe(true);
     expect(t.removeBot(t.seats[1].id, t.seats[2].id)).toMatch(/хозяин/);
     expect(t.removeBot(t.host!, t.seats[1].id)).toMatch(/Нет такого бота/);
     expect(t.removeBot(t.host!, t.seats[2].id)).toBeNull();
-    expect(t.seats.map((s) => s.name)).toEqual(['Аня', 'Боря', 'Бот Бета']);
+    expect(t.seats.map((s) => s.name)).toEqual(['Аня', 'Боря', 'Бета Бот']);
     // Ник бота занят.
-    expect(t.join('Бот Бета', 'x')).toMatchObject({ ok: false });
+    expect(t.join('Бета Бот', 'x')).toMatchObject({ ok: false });
     for (let i = 0; i < 5; i++) t.addBot(t.host!);
     expect(t.seats).toHaveLength(8);
     expect(t.addBot(t.host!)).toMatch(/8/);

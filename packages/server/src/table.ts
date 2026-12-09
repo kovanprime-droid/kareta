@@ -104,7 +104,7 @@ export const PAUSE_COOLDOWN_MS = 5 * 60 * 1000;
 /** Пределы настройки таймеров, секунды. */
 export const TIMER_MIN = 5;
 export const TIMER_MAX = 600;
-export const BOT_NAMES = ['Бот Альфа', 'Бот Бета', 'Бот Гамма', 'Бот Дельта', 'Бот Эпсилон', 'Бот Зета', 'Бот Эта', 'Бот Тета'];
+export const BOT_NAMES = ['Альфа Бот', 'Бета Бот', 'Гамма Бот', 'Дельта Бот', 'Эпсилон Бот', 'Зета Бот', 'Эта Бот', 'Тета Бот'];
 
 export class Table {
   seats: Seat[] = [];
