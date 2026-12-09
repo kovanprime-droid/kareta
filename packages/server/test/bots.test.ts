@@ -130,7 +130,7 @@ describe('боты за столом', () => {
     expect(s.status).toBe(rec.final!.status);
   }, 120_000);
 
-  it('партия с ботами не записывается', () => {
+  it('партия с ботами тоже записывается, ходы ботов помечены и воспроизводятся', () => {
     const c = fakeClock();
     const saved: GameRecord[] = [];
     const t = new Table({ ...c.hooks, saveRecord: (r) => saved.push(r) });
@@ -140,6 +140,11 @@ describe('боты за столом', () => {
     t.start(t.host!, true);
     for (let i = 0; i < 200; i++) c.advance(1000);
     t.dispose();
-    expect(saved).toHaveLength(0);
+    expect(saved).toHaveLength(1);
+    const rec = saved[0];
+    expect(rec.seats.filter((s) => s.bot)).toHaveLength(1);
+    expect(rec.actions.some((x) => 'bot' in x && x.bot)).toBe(true);
+    const s = replay(JSON.parse(JSON.stringify(rec)));
+    expect(s.log).toEqual(rec.final!.log);
   });
 });
