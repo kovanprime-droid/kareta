@@ -333,8 +333,8 @@ export class Table {
     this.debug = !!debug;
     this.state = next;
     this.recStart = this.hooks.now();
-    // Записываем только партии живых людей: с ботами — не нужно (решение автора).
-    this.rec = this.seats.some((x) => x.bot) ? null : {
+    // Записываем все партии, и с ботами тоже: так можно сравнить игру ботов с игрой людей (решение автора от 10.12).
+    this.rec = {
       v: 1,
       startedAt: new Date(this.recStart).toISOString(),
       finishedAt: null,
