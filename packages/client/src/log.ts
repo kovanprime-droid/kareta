@@ -74,13 +74,9 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'gameOver': if (e.winner && e.by && e.reason !== 'declared') return `ПАРТИЯ ОКОНЧЕНА. ${p(e.by)} совершил(а) ошибку. Побеждает ${orgName(e.winner)} (${REASONS[e.reason] ?? e.reason})`;
       return `ПАРТИЯ ОКОНЧЕНА. ${e.winner ? 'Побеждает ' + orgName(e.winner) : 'Без победителя'} (${REASONS[e.reason] ?? e.reason})`;
     case 'peek':
-      switch (e.what) {
-        case 'hand': return `${p(e.viewer)} смотрел(а) багаж ${p(e.target)}`;
-        case 'affiliation': return `${p(e.viewer)} смотрел(а) принадлежность ${p(e.target)}`;
-        case 'info': return `${p(e.viewer)} смотрел(а) принадлежность и профессию ${p(e.target)}`;
-        case 'trade': return `${p(e.viewer)} смотрел(а) карты обмена ${p(e.target)} ↔ ${p(e.target2)}`;
-      }
-      return `${p(e.viewer)} смотрел(а) ${p(e.target)}`;
+      return e.what === 'info'
+        ? `${p(e.viewer)} смотрел(а) принадлежность и профессию ${p(e.target)}`
+        : `${p(e.viewer)} смотрел(а) принадлежность ${p(e.target)}`;
     // личный журнал
     case 'setup': return `Вам раздали: принадлежность ${orgName(e.affiliation)}, профессия «${profName(e.profession)}», багаж: ${e.hand.map(logCard).join(', ')}`;
     case 'drew': return `Вы взяли из колоды: ${logCard(e.card)}`;

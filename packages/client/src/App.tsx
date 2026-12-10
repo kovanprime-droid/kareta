@@ -257,7 +257,7 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
           <label>
             <input type="checkbox" checked={!!v.peekLog} onChange={(e) => send('peekLog', { on: e.target.checked })} /> Лог подсмотров
           </label>
-          <p className="hint">Отдельное окошко «кто чьи карты смотрел»: только факт, без самих карт.</p>
+          <p className="hint">Отдельное окошко «кто чью принадлежность смотрел»: только факт, без самой принадлежности.</p>
           <TimerSettings v={v} send={send} editable={timersOn} />
           <button disabled={n < 3} onClick={() => send('start', { timersOn })}>
             Начать партию
@@ -1349,7 +1349,7 @@ function colorNames(text: string, g: PlayerView, nm: (id: string) => string): Re
   });
 }
 
-/** Лог подсмотров: кто чьи карты смотрел (если включён в лобби — иначе записей нет). */
+/** Лог подсмотров: кто чью принадлежность смотрел (если включён в лобби — иначе записей нет). */
 function PeekLog({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   const peeks = g.log.filter((e) => e.type === 'peek').sort((a, b) => b.n - a.n);
   if (!peeks.length) return null;

@@ -298,7 +298,6 @@ function applyEffect(s: GameState, f: Frame, e: EffectEntry, params: any): void 
       break;
     case 'privilege':
       addPrivate(s, e.giver, { type: 'sawHand', player: e.receiver, cards: player(s, e.receiver).hand.map((c) => c.id), via: 'privilege' });
-      addPeek(s, e.giver, e.receiver, 'hand');
       break;
     case 'sextant': {
       const dir = params?.dir;
@@ -502,7 +501,6 @@ export const tradeHandler: FrameHandler = {
           f.reseller.card = c.uid;
           f.reseller.step = 'assign';
           addPrivate(s, r, { type: 'sawTradeCards', cards: tradeCards(s, f).map((x) => x.id) });
-          addPeek(s, r, f.offerer, 'trade', f.partner);
           delete f.tid;
           return;
         }
@@ -521,7 +519,6 @@ export const tradeHandler: FrameHandler = {
         f.scientist.uid = v.uid;
         f.scientist.mode = v.mode;
         addPrivate(s, f.scientist.player, { type: 'sawTradeCards', cards: tradeCards(s, f).map((x) => x.id) });
-        addPeek(s, f.scientist.player, f.offerer, 'trade', f.partner);
         f.step = 'intervene';
         f.oks = [];
         delete f.tid;

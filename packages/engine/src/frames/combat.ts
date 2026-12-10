@@ -593,7 +593,6 @@ export const combatHandler: FrameHandler = {
         if (!f.seen) {
           f.seen = true;
           addPrivate(s, W, { type: 'sawHand', player: L, cards: visible.map((c) => c.id), hiddenOne: !!f.hidden });
-          addPeek(s, W, L, 'hand');
         }
         const takeable = visible.filter((c) => !isActiveBribe(s, c)).map((c) => c.uid);
         setPrompt(s, f, 'winnerTake', [W], 'choice', { player: W }, { [W]: { cards: visible, takeable } });

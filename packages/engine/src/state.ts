@@ -257,14 +257,13 @@ export function addLog(s: GameState, e: Omit<LogEntryInput, 'n' | 'turn'>): void
   s.log.push({ n: ++s.logSeq, turn: s.turnNumber, ...e } as any);
 }
 /**
- * Лог подсмотров (включается в лобби): кто чью скрытую информацию посмотрел.
- * Пишется только факт и вид информации, сами карты и принадлежности — никогда.
- * what: hand — багаж, affiliation — принадлежность, info — принадлежность и профессия,
- * trade — карты в чужом обмене (target и target2 — участники обмена).
+ * Лог подсмотров принадлежностей (включается в лобби): кто чью принадлежность узнал.
+ * Пишется только факт, сама принадлежность — никогда.
+ * what: affiliation — принадлежность, info — принадлежность и профессия (победа в стычке).
  */
-export function addPeek(s: GameState, viewer: PlayerId, target: PlayerId, what: 'hand' | 'affiliation' | 'info' | 'trade', target2?: PlayerId): void {
+export function addPeek(s: GameState, viewer: PlayerId, target: PlayerId, what: 'affiliation' | 'info'): void {
   if (!s.config.peekLog) return;
-  addLog(s, { type: 'peek', viewer, target, what, ...(target2 ? { target2 } : {}) });
+  addLog(s, { type: 'peek', viewer, target, what });
 }
 export function addPrivate(s: GameState, pid: PlayerId, e: Omit<LogEntryInput, 'n' | 'turn'>): void {
   (s.privateLog[pid] ??= []).push({ n: ++s.logSeq, turn: s.turnNumber, ...e } as any);
