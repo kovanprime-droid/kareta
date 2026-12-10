@@ -55,6 +55,7 @@ const ALLY_ITEMS = false;
 
 const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
 const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
+const COMBAT_ITEMS = new Set(['shotgun', 'weather_vane', 'net', 'rum', 'poison_ring', 'dagger', 'gloves', 'whip', 'throwing_knives']);
 const OWN_TURN = new Set(['unemployed', 'bureaucrat', 'thief', 'parliamentarian', 'clairvoyant', 'revolutionary', 'strategist', 'philosopher', 'spy']);
 /** Насколько профессия полезна в руках (для Безработного, Талмуда и т.п.). */
 const PROF_RANK: Record<string, number> = {
@@ -1408,6 +1409,9 @@ export class Bot {
       let s = this.value(x.id, this.myOrg, v) - pA * this.value(x.id, this.myOrg, v) + (1 - pA) * this.value(x.id, other(this.myOrg), v);
       // Правило вежливости: по Сумке в команде — у нас Сумка есть, последнюю у противника не забираем, пока в колоде 5+ карт.
       if (BAGS[x.id] && v.deckCount >= 5 && this.teamBags(v) >= 1 && pA < 0.5) s -= 20;
+      // Автор (партия 12): колода ещё большая, а у нашей команды уже есть предмет противника, без которого
+      // он не победит, — важнее забрать у него боевой предмет, чтобы он не усилился и не пошёл в контратаку.
+      if (COMBAT_ITEMS.has(x.id) && v.deckCount >= 10 && pA < 0.5 && this.teamEnemyItems(v) >= 1) s += 6;
       if (!best || s > best.s) best = { uid: x.uid, s };
     }
     if (!best || best.s <= 0.5) return { type: 'choose', value: null };
