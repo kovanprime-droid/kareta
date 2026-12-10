@@ -399,6 +399,39 @@ describe('Стычка (спецификация 5)', () => {
     expect(hand(s, P(0))).toEqual(['casket', 'dagger']);
   });
 
+  it('Шкатулка: проигравший может спрятать предмет, сыгранный в этой стычке', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'casket', 'victory_a'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'def' });
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = act(s, P(1), { type: 'playItem', uid: uid(s, P(1), 'gloves') });
+    s = okAll(okAll(s));
+    expect(lastLog(s, 'combatResult')).toMatchObject({ winner: P(1) });
+    s = act(s, P(1), { type: 'choose', value: 'luggage' });
+    expect(s.prompt?.kind).toBe('casketHide');
+    // Кинжал уже вернулся в руку проигравшего и доступен для Шкатулки.
+    expect(s.prompt?.private[P(0)].cards).toContain(uid(s, P(0), 'dagger'));
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(0), 'dagger') });
+    expect(priv(s, P(1), 'sawHand')).toMatchObject({ cards: ['casket', 'victory_a'], hiddenOne: true });
+    reject(s, P(1), { type: 'choose', value: uid(s, P(0), 'dagger') });
+    s = act(s, P(1), { type: 'choose', value: uid(s, P(0), 'casket') });
+    s = okAll(s);
+    expect(hand(s, P(0)).sort()).toEqual(['dagger', 'victory_a']);
+    expect(hand(s, P(1)).sort()).toEqual(['casket', 'gloves']);
+  });
+
+  it('победитель видит и может забрать предмет, сыгранный проигравшим в этой стычке', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'victory_a'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1), { [P(2)]: 'def' });
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = act(s, P(1), { type: 'playItem', uid: uid(s, P(1), 'gloves') });
+    s = okAll(okAll(s));
+    s = act(s, P(1), { type: 'choose', value: 'luggage' });
+    expect(priv(s, P(1), 'sawHand')).toMatchObject({ cards: ['victory_a', 'dagger'] });
+    s = act(s, P(1), { type: 'choose', value: uid(s, P(0), 'dagger') });
+    s = okAll(s);
+    expect(hand(s, P(1)).sort()).toEqual(['dagger', 'gloves']);
+  });
+
   it('Завещание заменяет выбор победителя: сначала победитель выбирает, потом проигравший решает', () => {
     let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['will', 'victory_a'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
     s = attack(s, P(0), P(1));

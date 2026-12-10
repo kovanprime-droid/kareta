@@ -449,6 +449,14 @@ function setStep(f: Frame, step: string): void {
   delete f.tid;
 }
 
+/** Вернуть сыгранные карты: разовые — в колоду, остальные — владельцам в руку. Записи остаются для показа итога. */
+function returnPlayedCards(s: GameState, f: Frame): void {
+  for (const e of f.entries as Entry[]) {
+    discardEntryCard(s, e);
+    e.uid = null;
+  }
+}
+
 function cleanup(s: GameState, f: Frame): void {
   for (const e of f.entries as Entry[]) discardEntryCard(s, e);
   f.entries = [];
@@ -535,6 +543,9 @@ export const combatHandler: FrameHandler = {
           const t = totals(s, f);
           const winner = f.forced ?? (t.att > t.def ? f.att : t.def > t.att ? f.def : null);
           f.result = winner ? { winner, loser: winner === f.att ? f.def : f.att } : { tie: true };
+          // Итог решён — сыгранные карты уходят со стола до последствий: победитель видит и может забрать их,
+          // а проигравший со Шкатулкой — спрятать (в т.ч. только что сыгранный Кинжал).
+          returnPlayedCards(s, f);
           addLog(s, { type: 'combatResult', winner, attacker: f.att, ...t });
           setStep(f, winner ? 'choice' : s.deck.length > 0 ? 'tieClair' : 'tie');
         }
