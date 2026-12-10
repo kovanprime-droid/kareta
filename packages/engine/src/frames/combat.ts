@@ -479,6 +479,11 @@ export const combatHandler: FrameHandler = {
         // Запрос получает всегда, чтобы не выдавать, есть ли у него Священник.
         const d = f.def as PlayerId;
         const priest = player(s, d).profession.id === 'priest' && professionAvailable(s, d, 'priest');
+        // Профессия открыта и это не доступный Священник — всем и так всё видно, вопрос не нужен.
+        if (!priest && player(s, d).profession.revealed) {
+          setStep(f, 'support');
+          return;
+        }
         setPrompt(s, f, 'defenderPriest', [d], 'reaction', { attacker: f.att, defender: d }, { [d]: { priest } });
         return;
       }
@@ -554,6 +559,10 @@ export const combatHandler: FrameHandler = {
         // Ничья: перед добором карты атакующий может сыграть Провидца. Запрос получает всегда, чтобы не выдавать профессию.
         const a = f.att as PlayerId;
         const clairvoyant = player(s, a).profession.id === 'clairvoyant' && professionAvailable(s, a, 'clairvoyant');
+        if (!clairvoyant && player(s, a).profession.revealed) {
+          setStep(f, 'tie');
+          return;
+        }
         setPrompt(s, f, 'tieClairvoyant', [a], 'reaction', { attacker: a }, { [a]: { clairvoyant } });
         return;
       }
