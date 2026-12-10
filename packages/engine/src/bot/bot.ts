@@ -1030,7 +1030,9 @@ export class Bot {
     if (bestAlly && best && best !== bestAlly && bestAlly.score > -2) {
       const b = best.a as Extract<Action, { type: 'trade' }>;
       const bc = hand.find((x) => x.uid === b.uid)!;
-      if (this.pAlly(b.partner) <= 0.85 && (BAD.has(bc.id) || best.score - bestAlly.score < 6)) return { a: bestAlly.a, score: Math.max(best.score, 1) + 0.5 };
+      // Оценка — своя, а не от сброса: иначе обмен с союзником перебивает выгодную атаку (партия 12).
+      if (this.pAlly(b.partner) <= 0.85 && (BAD.has(bc.id) || best.score - bestAlly.score < 6))
+        return { a: bestAlly.a, score: Math.max(bestAlly.score, 1) + 0.5 };
     }
     return best;
   }
