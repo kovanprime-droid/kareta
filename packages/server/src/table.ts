@@ -197,6 +197,8 @@ export class Table {
     let err: string | null = 'нет решения';
     try {
       const action = bot.decide(getPlayerView(s, pid));
+      // Бот ждёт ответа союзника в том же окне — спросим его снова, когда запрос изменится (или сработает таймер).
+      if (!action && bot.deferred) return;
       if (action) err = this.act(pid, action);
     } catch (e) {
       err = String((e as Error)?.message ?? e);

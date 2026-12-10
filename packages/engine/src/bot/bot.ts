@@ -765,7 +765,11 @@ export class Bot {
   // ---------------------------------------------------------------- решения
 
   /** Главная функция: что делать, видя этот вид игры. null — бот не знает, пусть сработает действие по таймауту. */
+  /** Последний decide отложил ответ: бот ждёт ответа союзника в том же окне. Спросить снова, когда запрос изменится. */
+  deferred = false;
+
   decide(v: PlayerView): Action | null {
+    this.deferred = false;
     this.observe(v);
     const pr = v.prompt;
     if (!pr || !pr.mine || !v.me || v.status !== 'playing') return null;
@@ -1239,7 +1243,7 @@ export class Bot {
     return null;
   }
 
-  private onWindow(v: PlayerView, pub: any, priv: any): Action {
+  private onWindow(v: PlayerView, pub: any, priv: any): Action | null {
     const w = pub.window;
     if (w === 'rum') return this.onRum(v, pub, priv);
     if (w === 'tradeIntervene') return { type: 'ok' };
@@ -1287,7 +1291,17 @@ export class Bot {
     if (wantedPlayer !== this.id) {
       const ringAlly = this.items.expected(wantedPlayer, (x) => x === 'poison_ring') >= 0.7;
       if (t.att === t.def && ringAlly) return { type: 'ok' };
-      if (this.sureBoost(wantedPlayer, want, v) >= deficit) return { type: 'ok' };
+      // Ждём своего бойца, только пока он сам не ответил в этом окне: бот откладывает ответ, а не говорит «ок»
+      // (иначе его «ок» окончательный). Боец уже пропустил — прибавки не будет, играю сам
+      // (партия 14: Эпсилон ждал Двойника от kovan, а тот его не сыграл, и Метательные ножи остались в руке).
+      if (this.sureBoost(wantedPlayer, want, v) >= deficit) {
+        if (!v.prompt!.players.includes(wantedPlayer)) {
+          // боец ответил — дальше по общим правилам
+        } else {
+          this.deferred = true;
+          return null;
+        }
+      }
     }
     const played: any[] = c.played ?? [];
     const enemyBoosters = played.filter((e) => e.side !== want && ['dagger', 'gloves', 'throwing_knives', 'whip', 'shotgun', 'weather_vane'].includes(e.id));

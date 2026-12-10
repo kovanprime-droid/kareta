@@ -36,12 +36,22 @@ export function simulate(seats: Seat[], seed: number, opts: { maxSteps?: number;
   while (s.status === 'playing' && steps < max && s.turnNumber < (opts.maxTurns ?? Infinity)) {
     steps++;
     const prompt = s.prompt!;
-    const pid = prompt.players[Math.floor(r() * prompt.players.length)];
-    const kind = kinds[s.players.findIndex((p) => p.id === pid)];
+    // Бот может отложить ответ (ждёт союзника в окне стычки) — тогда отвечает другой; отложили все — таймаут.
+    const order = [...prompt.players].sort(() => r() - 0.5);
+    let pid = order[0];
     let action: Action | null = null;
-    const bot = bots.get(pid);
-    if (bot) action = bot.decide(getPlayerView(s, pid));
-    else if (kind === 'random' || kind === 'passive') {
+    let bot = bots.get(pid);
+    for (const q of order) {
+      pid = q;
+      bot = bots.get(q);
+      if (!bot) break;
+      action = bot.decide(getPlayerView(s, q));
+      if (action || !bot.deferred) break;
+    }
+    const kind = kinds[s.players.findIndex((p) => p.id === pid)];
+    if (bot) {
+      // решение уже принято в цикле выше
+    } else if (kind === 'random' || kind === 'passive') {
       action = randomAction(s, pid, r);
       // «Пассивный» случайный игрок не объявляет победу и Магистра (иначе он сам себя губит).
       if (kind === 'passive' && action && (action.type === 'declare' || action.type === 'magister')) action = { type: 'endTurn' };
