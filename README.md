@@ -64,12 +64,19 @@ create table public.game_records (
   finished boolean,
   winner text,
   reason text,
+  creator text,
   record jsonb not null
 );
 alter table public.game_records enable row level security;
 grant all on table public.game_records to service_role;
 grant usage on schema public to service_role;
 grant usage on all sequences in schema public to service_role;
+```
+
+Если таблица создана раньше, колонку с ником создателя стола добавить так:
+
+```sql
+alter table public.game_records add column if not exists creator text;
 ```
 
 ## Как поиграть локально
