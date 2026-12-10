@@ -168,6 +168,17 @@ describe('Ход', () => {
     expect((s.prompt!.private[P(0)] as any).mainActions).toEqual(['pass']);
   });
 
+  it('Молот на столе: все видят, кто сыграл, но не уничтоженный предмет', () => {
+    let s = scenario({ players: [{ hand: ['hammer', 'lock', 'net'] }, { hand: ['rum'] }, { hand: ['whip'] }], magister: 0, table: 'A' });
+    expect(getPlayerView(s, P(1)).hammer).toBeNull();
+    s = act(s, P(0), { type: 'hammer', uid: uid(s, P(0), 'lock') });
+    for (const v of [getPlayerView(s, P(1)), getPlayerView(s, P(2))]) {
+      expect(v.hammer).toBe(P(0));
+      expect(JSON.stringify(v)).not.toContain('lock');
+    }
+    expect(getPlayerView(s, P(0)).hammer).toBe(P(0));
+  });
+
   it('Парламентёр: атаки запрещены до начала следующего хода сыгравшего', () => {
     let s = scenario({ players: [{ hand: ['net'], prof: 'parliamentarian' }, { hand: ['rum'] }, { hand: ['whip'] }] });
     s = okAll(act(s, P(0), { type: 'playProfession' }));

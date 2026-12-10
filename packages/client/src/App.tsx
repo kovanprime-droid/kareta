@@ -796,7 +796,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   );
 }
 
-const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven', 'imitatorAlly', 'rum']);
+const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven', 'imitatorAlly', 'rum', 'hammer']);
 
 /** Итог стычки, который должны увидеть все: победитель ничего не взял / проигравший отдал Завещание. */
 function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
@@ -817,7 +817,11 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
     <div className="overlay" onClick={() => setShown(null)}>
       <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
         <div className="reveal-title">
-          {e.type === 'rum' ? (
+          {e.type === 'hammer' ? (
+            <>
+              ⚒ <b>{nm(e.player)}</b> использует Молот
+            </>
+          ) : e.type === 'rum' ? (
             <>
               «{profName(e.cancels)}» не сыграл
             </>
@@ -854,6 +858,15 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
             <GameCard id="will" size="lg" />
           </div>
         )}
+        {e.type === 'hammer' && (
+          <div className="reveal-body">
+            <HammerPile size="lg" />
+            <div className="hint">
+              <b>{nm(e.player)}</b> уничтожает один свой предмет: он навсегда уходит из игры рубашкой вверх вместе с Молотом. В этот ход —
+              только пропуск.
+            </div>
+          </div>
+        )}
         {e.type === 'rum' && (
           <div className="reveal-body">
             <GameCard id="rum" size="lg" />
@@ -864,6 +877,16 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
         )}
         <GotItButton key={e.n} seconds={e.type === 'imitatorAlly' ? 10 : 3} onClose={() => setShown(null)} />
       </div>
+    </div>
+  );
+}
+
+/** Молот лицом вверх, под ним уничтоженный предмет рубашкой вверх. */
+function HammerPile({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
+  return (
+    <div className={'hammerpile ' + size}>
+      <CardBack />
+      <GameCard id="hammer" size={size} />
     </div>
   );
 }
@@ -1051,6 +1074,12 @@ function TableInfo({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
           )}
           <span>Принадлежность</span>
         </div>
+        {g.hammer && (
+          <div className="deck" title={`Молот сыграл(а) ${nm(g.hammer)}. Под ним уничтоженный предмет рубашкой вверх`}>
+            <HammerPile />
+            <span>Молот · {nm(g.hammer)}</span>
+          </div>
+        )}
       </div>
       <div className="hint">
         Ход №{g.turnNumber} · ходит <b>{nm(g.currentPlayer)}</b> · {g.direction === 1 ? 'по часовой ↻' : 'против часовой ↺'} · предел руки {g.handLimit}

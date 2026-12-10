@@ -38,6 +38,8 @@ export interface PlayerView {
     hand?: string[];
   }[];
   table: { hasCard: boolean; revealed: boolean; org: string | null };
+  /** Кто сыграл Молот (он лежит на столе лицом вверх, под ним уничтоженный предмет рубашкой вверх). Сам предмет не раскрывается. */
+  hammer: PlayerId | null;
   deckCount: number;
   professionDeckCount: number;
   parliament: boolean;
@@ -110,6 +112,7 @@ function buildView(s: GameState, pid: PlayerId | null): PlayerView {
       revealed: s.table.revealed || over,
       org: s.table.revealed || over ? s.table.org : null,
     },
+    hammer: (s.log.find((e: any) => e.type === 'hammer') as any)?.player ?? null,
     deckCount: s.deck.length,
     professionDeckCount: s.professionDeck.length,
     parliament: s.parliament !== null,

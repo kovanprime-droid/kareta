@@ -443,3 +443,15 @@ button { touch-action: manipulation; }
   font-size: 12px;
 }
 .board.phone .logs .sidelog { margin-top: 0; }
+/* Молот на столе: Молот лицом вверх, под ним уничтоженный предмет рубашкой вверх (выглядывает снизу-справа). */
+.hammerpile { position: relative; display: inline-block; padding: 0 10px 8px 0; }
+.hammerpile > .gcard { position: relative; z-index: 1; margin: 0; }
+.hammerpile > .gcard.back { position: absolute; left: 10px; top: 8px; z-index: 0; transform: rotate(7deg); }
+.deck .hammerpile > .gcard { width: 48px; height: 66px; }
+.board:not(.phone) .deck .hammerpile > .gcard { width: 76px; height: 106px; }
+.reveal-body .hammerpile { padding: 0 22px 16px 0; }
+.reveal-body .hammerpile > .gcard { width: 170px; height: 235px; }
+.reveal-body .hammerpile > .gcard.back { left: 22px; top: 16px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .deck .hammerpile > .gcard { width: 38px; height: 53px; }
+}
