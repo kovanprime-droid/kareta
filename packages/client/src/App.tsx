@@ -254,6 +254,10 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
             <input type="checkbox" checked={!!v.esChe} onChange={(e) => send('esChe', { on: e.target.checked })} /> Есть чё?
           </label>
           <p className="hint">Добавляет действие «Есть чё? (Атака)»: остальные решают, вмешиваться ли в стычку.</p>
+          <label>
+            <input type="checkbox" checked={!!v.peekLog} onChange={(e) => send('peekLog', { on: e.target.checked })} /> Лог подсмотров
+          </label>
+          <p className="hint">Отдельное окошко «кто чьи карты смотрел»: только факт, без самих карт.</p>
           <TimerSettings v={v} send={send} editable={timersOn} />
           <button disabled={n < 3} onClick={() => send('start', { timersOn })}>
             Начать партию
@@ -264,6 +268,7 @@ function Lobby({ v, code, send }: { v: TableView; code: string; send: Send }) {
         <>
           <TimerSettings v={v} send={send} />
           <p className="hint">«Есть чё?»: {v.esChe ? 'включено' : 'выключено'}</p>
+          <p className="hint">Лог подсмотров: {v.peekLog ? 'включён' : 'выключен'}</p>
           <p>Ждём, когда хозяин стола начнёт партию.</p>
         </>
       )}
@@ -529,7 +534,10 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
           )}
           {g.me ? <Me g={g} me={g.me} nm={nm} /> : <p className="hint">Вы смотрите партию как зритель: видно только то, что открыто всем.</p>}
         </div>
-        <Log g={g} nm={nm} />
+        <div className="logs">
+          <PeekLog g={g} nm={nm} />
+          <Log g={g} nm={nm} />
+        </div>
       </div>
     </>
   );
@@ -1310,6 +1318,22 @@ function colorNames(text: string, g: PlayerView, nm: (id: string) => string): Re
       </b>
     );
   });
+}
+
+/** Лог подсмотров: кто чьи карты смотрел (если включён в лобби — иначе записей нет). */
+function PeekLog({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
+  const peeks = g.log.filter((e) => e.type === 'peek').sort((a, b) => b.n - a.n);
+  if (!peeks.length) return null;
+  return (
+    <div className="sidelog peeklog">
+      <h3>👁 Кто кого смотрел</h3>
+      <ul>
+        {peeks.map((e) => (
+          <li key={e.n}>{colorNames(logText(e, (id) => `\u0001${id}\u0002`), g, nm)}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function Log({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {

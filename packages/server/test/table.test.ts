@@ -249,6 +249,20 @@ describe('Настройка таймеров в лобби', () => {
   });
 });
 
+describe('Лог подсмотров в лобби', () => {
+  it('хозяин включает, все видят, партия идёт с настройкой; не хозяин и во время партии — нельзя', () => {
+    const { t } = table3();
+    const other = t.seats.find((s) => s.id !== t.host)!.id;
+    expect(t.viewFor(other).peekLog).toBe(false);
+    expect(t.setPeekLog(other, true)).toMatch(/хозяин/);
+    expect(t.setPeekLog(t.host!, true)).toBeNull();
+    expect(t.viewFor(other).peekLog).toBe(true);
+    expect(t.start(t.host!, false)).toBeNull();
+    expect(t.state!.config.peekLog).toBe(true);
+    expect(t.setPeekLog(t.host!, false)).toMatch(/до начала/);
+  });
+});
+
 describe('«Есть чё?» в лобби', () => {
   it('хозяин включает, все видят, партия идёт с настройкой; не хозяин и во время партии — нельзя', () => {
     const { t } = table3();
