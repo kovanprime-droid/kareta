@@ -1365,7 +1365,11 @@ function GameOver({ g, v, nm, send }: { g: PlayerView; v: TableView; nm: (id: st
               </td>
               <td>{orgName(p.affiliation)}</td>
               <td>{p.profession ? profName(p.profession) : ''}</td>
-              <td>{(p.hand ?? []).map(cardName).join(', ')}</td>
+              <td>
+                <div className="handcards">
+                  {(p.hand ?? []).length ? (p.hand ?? []).map((c: string, i: number) => <GameCard key={i} id={c} size="sm" />) : <span className="hint">пусто</span>}
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>
