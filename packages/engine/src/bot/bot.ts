@@ -122,6 +122,15 @@ export class Bot {
   /** Чтобы не повторять одно и то же: кому что предлагал. */
   private offered = new Map<string, number>();
   private lastAttackTurn = new Map<PlayerId, number>();
+  /** Кто чью принадлежность мог видеть (Шпион, Монокль, информация после победы, лог подсмотров). */
+  private seen = new Map<PlayerId, Set<PlayerId>>();
+  private markSeen(a: PlayerId, b: PlayerId): void {
+    if (!this.seen.has(a)) this.seen.set(a, new Set());
+    this.seen.get(a)!.add(b);
+  }
+  private hasSeen(a: PlayerId, b: PlayerId): boolean {
+    return !!this.seen.get(a)?.has(b);
+  }
   private hands = new Map<PlayerId, number>();
   /** Кто уже сыграл свою профессию «раз за игру». */
   private usedProf = new Set<PlayerId>();
@@ -186,7 +195,9 @@ export class Bot {
       // ---------- общий журнал
       case 'attack':
         this.combat = { att: P(e.attacker), def: P(e.defender) };
-        b.sameTeam(P(e.attacker), P(e.defender), EV.attack);
+        // Тихая атака («Есть чё?») того, кто не видел принадлежность защищающегося, — не улика:
+        // так набирают карты на ничьих, пока состав неясен (автор, партия 17).
+        if (!(e.quiet && !this.hasSeen(P(e.attacker), P(e.defender)))) b.sameTeam(P(e.attacker), P(e.defender), EV.attack);
         this.lastAttackTurn.set(P(e.attacker), e.turn);
         break;
       case 'combatTotals':
@@ -242,7 +253,17 @@ export class Bot {
         this.usedProf.delete(P(e.player));
         this.profKnown.delete(P(e.player));
         break;
+      case 'peek':
+        this.markSeen(P(e.viewer), P(e.target));
+        break;
+      case 'peekReset':
+        this.seen.delete(P(e.player));
+        break;
+      case 'winnerChoice':
+        if (e.choice === 'info' && this.combat) this.markSeen(P(e.player), P(e.player) === this.combat.att ? this.combat.def : this.combat.att);
+        break;
       case 'tradeEffect':
+        if (e.card === 'monocle') this.markSeen(P(e.player), P(e.target));
         if (e.card === 'bag_blank' && e.player !== me && e.target !== me) b.sameTeam(P(e.player), P(e.target), EV.bagSeen);
         if (e.card === 'tome' || e.card === 'brick' || e.card === 'coat' || e.card === 'chaplet') {
           this.usedProf.delete(P(e.player));
@@ -265,6 +286,7 @@ export class Bot {
         this.profKnown.set(pl, id);
         if (profDef(id).oncePerGame) this.usedProf.add(pl);
         const t = e.target ? P(e.target) : null;
+        if (id === 'spy' && t) this.markSeen(pl, t);
         if (pl === me) break;
         switch (id) {
           case 'hypnotist':
