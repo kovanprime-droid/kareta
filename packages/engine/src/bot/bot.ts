@@ -677,10 +677,18 @@ export class Bot {
   }
 
   /** Прибавка, которую игрок точно может сыграть сам (почти наверняка известные Кинжал/Перчатки/Двойник, Головорез/Великий мастер). */
+  /** Союзник-атакующий: атаковал за последние 10 ходов или известна атакующая профессия. */
+  private isAttacker(p: PlayerId, v: PlayerView): boolean {
+    const last = this.lastAttackTurn.get(p);
+    if (last !== undefined && v.turnNumber - last <= 10) return true;
+    const prof = this.theirProf(p, v);
+    return prof === 'thug' || prof === 'duelist' || prof === 'hypnotist' || prof === 'leader';
+  }
+
   private sureBoost(p: PlayerId, role: 'att' | 'def', v: PlayerView): number {
     const sure = (id: string) => (this.items.expected(p, (x) => x === id) >= 0.8 ? 1 : 0);
+    // Только многоразовое: одноразовый предмет союзника (Двойник) бережём — лучше сыграю свой (автор, партия 14).
     let n = role === 'att' ? sure('dagger') : sure('gloves');
-    n += sure('shotgun');
     const prof = this.theirProf(p, v);
     if (prof === 'thug' && role === 'att') n++;
     if (prof === 'grand_master' && role === 'def') n++;
@@ -848,14 +856,15 @@ export class Bot {
       const bad = v.me!.hand.find((c) => c.id === 'black_pearl' || c.id === 'lock' || (c.id === 'corrosion' && this.myItemCount(v) > 0));
       if (bad) options.push({ a: { type: 'hammer', uid: bad.uid }, score: 3 });
     }
-    if (main.includes('trade')) {
-      const t = this.bestTrade(v);
-      if (t) options.push(t);
-    }
-    if (main.includes('attack')) {
-      const t = this.bestAttack(v);
-      if (t) options.push(t);
-    }
+    const atk = main.includes('attack') ? this.bestAttack(v) : null;
+    const tr = main.includes('trade') ? this.bestTrade(v, atk?.score ?? -Infinity) : null;
+    if (tr && atk && v.deckCount === 0 && tr.score > -3 && atk.score < 4) {
+      // Колода пуста (автор, партия 14): обмен — отдать союзнику нужное, дать команде сыграть хорошее,
+      // сбросить плохое противнику — важнее слабой атаки; атака — предпоследнее, пропуск — последнее.
+      tr.score = Math.max(tr.score, atk.score + 0.1, 0.6);
+    } else if (tr && v.deckCount === 0 && tr.score > -3) tr.score = Math.max(tr.score, 0.6);
+    if (tr) options.push(tr);
+    if (atk) options.push(atk);
     options.sort((x, y) => y.score - x.score);
     if (options.length && options[0].score > 0.5) {
       const a = options[0].a;
@@ -976,7 +985,7 @@ export class Bot {
     return v.players.find((x) => x.id === p)!.handCount;
   }
 
-  private bestTrade(v: PlayerView): { a: Action; score: number } | null {
+  private bestTrade(v: PlayerView, myAttack = -Infinity): { a: Action; score: number } | null {
     // Взятку в обмен не предлагаем вовсе: её никто не примет, а ход пропадёт (автор).
     const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && c.id !== 'bribe');
     if (!hand.length) return null;
@@ -1020,6 +1029,8 @@ export class Bot {
         if (pA > 0.85 && teamKnown) s += 0.3;
         // У союзника Сумка — предлагаю ему обмен ненужной картой, чтобы он мог отдать Сумку в ответ (автор).
         if (pA > 0.85 && v.deckCount > 0 && !BAGS[c.id] && this.value(c.id, this.myOrg, v) < 3 && this.items.expected(p, (x) => !!BAGS[x]) >= 0.7) s += 4;
+        // Сам атаковать не уверен — боевые предметы отдаю союзнику, который атакует (автор, партия 14).
+        if (COMBAT_ITEMS.has(c.id) && pA > 0.85 && myAttack < 1 && this.isAttacker(p, v)) s += 3;
         // Талмуд: закрыть свою использованную сильную профессию, поменявшись с союзником.
         if (c.id === 'tome' && pA > 0.85 && this.usedStrong(v)) s += 6;
         // Противник скорее откажет.
