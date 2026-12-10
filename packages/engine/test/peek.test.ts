@@ -64,4 +64,20 @@ describe('Лог подсмотров (настройка лобби)', () => {
     s = act(s, P(2), { type: 'choose', value: { use: true } });
     expect(peeks(s)).toEqual([{ viewer: P(2), target: P(1), what: 'affiliation' }]);
   });
+
+  it('Философ: в журнал пишется сброс, после него лог начинается заново', () => {
+    let s = on(scenario({ players: [{ prof: 'spy', hand: ['dagger'] }, { prof: 'philosopher', hand: ['whip'] }, { hand: ['rum'] }, { hand: ['net'] }] }));
+    s = okAll(act(s, P(0), { type: 'playProfession', params: { target: P(2), kind: 'affiliation' } }));
+    s = act(s, P(0), { type: 'endTurn' });
+    for (let i = 0; i < 5 && s.currentPlayer !== P(1); i++) s = okAll(s);
+    s = okAll(act(s, P(1), { type: 'playProfession' }));
+    const types = s.log.filter((e: any) => e.type === 'peek' || e.type === 'peekReset').map((e: any) => e.type);
+    expect(types).toEqual(['peek', 'peekReset']);
+  });
+
+  it('Философ при выключенном логе — сброса нет', () => {
+    let s = scenario({ players: [{ prof: 'philosopher', hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['rum'] }, { hand: ['net'] }] });
+    s = okAll(act(s, P(0), { type: 'playProfession' }));
+    expect(s.log.some((e: any) => e.type === 'peekReset')).toBe(false);
+  });
 });
