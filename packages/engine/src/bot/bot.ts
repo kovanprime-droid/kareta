@@ -1092,7 +1092,9 @@ export class Bot {
     const mine = this.myItemCount(v);
     void mine;
     // Ответ: самые выгодные для команды карты.
+    // Взятку союзнику в ответ не отдаём совсем (решение автора от 10.12).
     const scored = legal
+      .filter((uid) => !(handById.get(uid)!.id === 'bribe' && pA > 0.5))
       .map((uid) => {
         const c = handById.get(uid)!;
         let s = this.giveScore(c.id, from, v);
