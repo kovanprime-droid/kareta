@@ -16,7 +16,7 @@ const REASONS: Record<string, string> = {
 
 /** Записи без информации о механиках и картах — в журнале не показываем. */
 export function logHidden(e: E): boolean {
-  return ['turnEnd', 'combatEnd', 'combatTotals', 'revolutionDone', 'peek'].includes(e.type) || (e.type === 'winnerChoice' && e.choice !== 'info');
+  return ['turnEnd', 'combatEnd', 'combatTotals', 'revolutionDone', 'peek', 'peekReset'].includes(e.type) || (e.type === 'winnerChoice' && e.choice !== 'info');
 }
 
 /** Текст записи журнала. nm — имя игрока по id. */

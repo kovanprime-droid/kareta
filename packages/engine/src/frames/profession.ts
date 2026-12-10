@@ -254,6 +254,7 @@ function effect(s: GameState, f: Frame): void {
       if (s.table.org) s.table = { org: cards.pop()!, revealed: false };
       s.magister = null;
       s.knowledge = {}; // всё, что игроки знали о чужих принадлежностях, устарело
+      if (s.config.peekLog) addLog(s, { type: 'peekReset', player: pid }); // лог подсмотров начинается заново
       break;
     }
     case 'spy': {

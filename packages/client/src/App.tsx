@@ -1351,7 +1351,9 @@ function colorNames(text: string, g: PlayerView, nm: (id: string) => string): Re
 
 /** Лог подсмотров: кто чью принадлежность смотрел (если включён в лобби — иначе записей нет). */
 function PeekLog({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
-  const peeks = g.log.filter((e) => e.type === 'peek').sort((a, b) => b.n - a.n);
+  // После Философа принадлежности перемешаны — показываем только записи после последнего перемешивания.
+  const reset = Math.max(0, ...g.log.filter((e) => e.type === 'peekReset').map((e) => e.n));
+  const peeks = g.log.filter((e) => e.type === 'peek' && e.n > reset).sort((a, b) => b.n - a.n);
   if (!peeks.length) return null;
   return (
     <div className="sidelog peeklog">
