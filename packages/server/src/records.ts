@@ -26,20 +26,33 @@ export function recordsEnabled(): boolean {
 export async function saveRecord(rec: GameRecord): Promise<void> {
   const c = config();
   if (!c) return;
-  try {
-    const res = await fetch(`${c.url}/rest/v1/${TABLE}`, {
+  const row: Record<string, unknown> = {
+    players: rec.seats.length,
+    bots: rec.seats.filter((s) => s.bot).length,
+    finished: rec.finishedAt !== null,
+    winner: rec.final?.result?.winner ?? null,
+    reason: rec.final?.result?.reason ?? null,
+    creator: rec.creator ?? null,
+    record: rec,
+  };
+  const post = (body: Record<string, unknown>) =>
+    fetch(`${c.url}/rest/v1/${TABLE}`, {
       method: 'POST',
       headers: { ...headers(c.key), Prefer: 'return=minimal' },
-      body: JSON.stringify({
-        players: rec.seats.length,
-        bots: rec.seats.filter((s) => s.bot).length,
-        finished: rec.finishedAt !== null,
-        winner: rec.final?.result?.winner ?? null,
-        reason: rec.final?.result?.reason ?? null,
-        record: rec,
-      }),
+      body: JSON.stringify(body),
     });
-    if (!res.ok) console.error('Запись партии не сохранена:', res.status, await res.text());
+  try {
+    let res = await post(row);
+    if (!res.ok) {
+      const text = await res.text();
+      // Колонки creator ещё нет в таблице — сохраняем без неё (ник создателя остаётся внутри record).
+      if (res.status === 400 && text.includes('creator')) {
+        const { creator: _c, ...rest } = row;
+        res = await post(rest);
+        if (!res.ok) console.error('Запись партии не сохранена:', res.status, await res.text());
+        else console.error('В таблице game_records нет колонки creator — см. README.');
+      } else console.error('Запись партии не сохранена:', res.status, text);
+    }
   } catch (e) {
     console.error('Запись партии не сохранена:', (e as Error).message);
   }

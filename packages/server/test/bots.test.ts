@@ -123,6 +123,7 @@ describe('боты за столом', () => {
     expect(saved).toHaveLength(1);
     const rec = saved[0];
     expect(rec.seats.every((s) => !s.bot)).toBe(true);
+    expect(rec.creator).toBe('Аня');
     expect(rec.actions.some((x) => 'p' in x)).toBe(true);
     expect(rec.actions.some((x) => 'timeout' in x)).toBe(true);
     const s = replay(JSON.parse(JSON.stringify(rec)));

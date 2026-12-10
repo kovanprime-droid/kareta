@@ -73,6 +73,8 @@ export interface GameRecord {
   debug: boolean;
   timersOn: boolean;
   seats: { id: string; name: string; bot: boolean }[];
+  /** Ник того, кто создал стол (первым сел за него). */
+  creator?: string | null;
   initial: GameState;
   /** t — мс от начала; a — действие игрока p; timeout — сработал таймер; abandon — партия прервана. */
   actions: ({ t: number; p: string; a: Action; bot?: true } | { t: number; timeout: true } | { t: number; abandon: string[] })[];
@@ -111,6 +113,8 @@ export class Table {
   spectators: Spectator[] = [];
   private specSeq = 0;
   host: string | null = null;
+  /** Ник создателя стола: первый, кто сел за стол (для записей партий). */
+  creatorName: string | null = null;
   state: GameState | null = null;
   timersOn = true;
   timers: Record<TimerKind, number> = { ...DEFAULT_TIMERS };
@@ -225,6 +229,7 @@ export class Table {
     const seat: Seat = { id: `p${++this.seq}`, name, key, connected: true };
     this.seats.push(seat);
     if (!this.host) this.host = seat.id;
+    if (this.creatorName === null) this.creatorName = name;
     return { ok: true, seat };
   }
 
@@ -342,6 +347,7 @@ export class Table {
       debug: !!debug,
       timersOn: !!timersOn,
       seats: this.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot })),
+      creator: this.creatorName,
       initial: structuredClone(next),
       actions: [],
       final: null,

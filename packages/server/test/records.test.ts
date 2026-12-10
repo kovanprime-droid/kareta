@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadRecords, saveRecord } from '../src/records.ts';
 
-const rec: any = { seats: [{ id: 'p1', name: 'А', bot: false }, { id: 'p2', name: 'Бот', bot: true }], finishedAt: 'x', final: { result: { winner: 'A', reason: 'declared' } } };
+const rec: any = { creator: 'А', seats: [{ id: 'p1', name: 'А', bot: false }, { id: 'p2', name: 'Бот', bot: true }], finishedAt: 'x', final: { result: { winner: 'A', reason: 'declared' } } };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -27,7 +27,23 @@ describe('записи партий в Supabase', () => {
     expect(url).toBe('https://abc.supabase.co/rest/v1/game_records');
     expect(init.headers.apikey).toBe('sb_secret_xyz');
     expect(init.headers.Authorization).toBeUndefined();
-    expect(JSON.parse(init.body)).toMatchObject({ players: 2, bots: 1, finished: true, winner: 'A', reason: 'declared' });
+    expect(JSON.parse(init.body)).toMatchObject({ players: 2, bots: 1, finished: true, winner: 'A', reason: 'declared', creator: 'А' });
+  });
+
+  it('если колонки creator ещё нет, запись сохраняется без неё', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('{"code":"PGRST204","message":"Could not find the \'creator\' column"}', { status: 400 }))
+      .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.stubGlobal('fetch', f);
+    vi.stubEnv('SUPABASE_URL', 'https://abc.supabase.co');
+    vi.stubEnv('SUPABASE_KEY', 'sb_secret_xyz');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await saveRecord(rec);
+    expect(f).toHaveBeenCalledTimes(2);
+    const body = JSON.parse((f.mock.calls[1] as any)[1].body);
+    expect(body.creator).toBeUndefined();
+    expect(body.record.creator).toBe('А');
   });
 
   it('ошибка базы не роняет сервер', async () => {
