@@ -25,6 +25,23 @@ describe('Стычка (спецификация 5)', () => {
     expect(s.prompt?.kind).toBe('turn');
   });
 
+  it('открытая профессия (не Священник): вопрос про Священника защищающемуся не задаётся', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'], prof: 'doctor', revealed: true }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    s = act(s, P(0), { type: 'attack', target: P(1) });
+    expect(s.prompt?.kind).not.toBe('defenderPriest');
+    // Открытый, ещё не сыгранный Священник — вопрос остаётся.
+    let t = scenario({ players: [{ hand: ['dagger'] }, { hand: ['rum'], prof: 'priest', revealed: true }, { hand: ['whip'] }, { hand: ['hammer'] }] });
+    t = act(t, P(0), { type: 'attack', target: P(1) });
+    expect(t.prompt?.kind).toBe('defenderPriest');
+  });
+
+  it('ничья: атакующий с открытой профессией (не Провидец) тянет карту без вопроса', () => {
+    let s = scenario({ players: [{ hand: ['net'], prof: 'doctor', revealed: true }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }], deck: ['dagger'] });
+    s = attack(s, P(0), P(1));
+    s = okAll(okAll(s));
+    expect(hand(s, P(0))).toEqual(['dagger', 'net']);
+  });
+
   it('ничья: атакующий тянет верхнюю карту багажа', () => {
     let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }, { hand: ['hammer'] }], deck: ['dagger'] });
     s = attack(s, P(0), P(1));
@@ -72,9 +89,9 @@ describe('Стычка (спецификация 5)', () => {
     expect(s.currentPlayer).toBe(P(0));
     s = attack(s, P(0), P(1));
     s = okAll(okAll(s));
-    expect(s.prompt?.kind).toBe('tieClairvoyant');
-    expect((s.prompt!.private[P(0)] as any).clairvoyant).toBe(false);
-    reject(s, P(0), { type: 'playProfession' }, 'нет доступного Провидца');
+    // Провидец уже открыт и использован — вопрос не задаётся, атакующий сразу тянет карту.
+    expect(s.prompt?.kind).not.toBe('tieClairvoyant');
+    expect(lastLog(s, 'tieDraw')).toMatchObject({ player: P(0) });
   });
 
   it('поддержка всегда по часовой от защищающегося, даже после Компаса', () => {
