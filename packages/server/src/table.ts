@@ -35,6 +35,8 @@ export interface TableView {
   timers: Record<TimerKind, number>;
   /** Включено ли действие «Есть чё? (Атака)». */
   esChe: boolean;
+  /** Включён ли лог «кто чьи карты смотрел». */
+  peekLog: boolean;
   /** Партия с отладочной раздачей (видно всем за столом). */
   debug: boolean;
   game: PlayerView | null;
@@ -119,6 +121,7 @@ export class Table {
   timersOn = true;
   timers: Record<TimerKind, number> = { ...DEFAULT_TIMERS };
   esChe = false;
+  peekLog = false;
   debug = false;
   deadline: number | null = null;
   private timer: unknown = null;
@@ -321,12 +324,13 @@ export class Table {
     try {
       next = debug
         ? // Отладка: места в порядке лобби, раздача по заказу хозяина.
-          createGame({ players, seed, timers: this.timers, esChe: this.esChe, shuffleSeats: false, firstPlayer: debug.firstPlayer || undefined, rig: debug.rig ?? {} })
+          createGame({ players, seed, timers: this.timers, esChe: this.esChe, peekLog: this.peekLog, shuffleSeats: false, firstPlayer: debug.firstPlayer || undefined, rig: debug.rig ?? {} })
         : createGame({
             players,
             seed,
             timers: this.timers,
             esChe: this.esChe,
+            peekLog: this.peekLog,
             // Следующая партия: места сохраняются, первым ходит объявивший победу.
             shuffleSeats: prev === null,
             firstPlayer: prev?.result?.by,
@@ -386,6 +390,14 @@ export class Table {
     if (by !== this.host) return '«Есть чё?» включает только хозяин стола';
     if (this.state && this.state.status === 'playing') return 'Настройки меняются только до начала партии';
     this.esChe = on === true;
+    return null;
+  }
+
+  /** Хозяин стола включает/выключает лог подсмотров до начала партии. */
+  setPeekLog(by: string, on: unknown): string | null {
+    if (by !== this.host) return 'Лог подсмотров включает только хозяин стола';
+    if (this.state && this.state.status === 'playing') return 'Настройки меняются только до начала партии';
+    this.peekLog = on === true;
     return null;
   }
 
@@ -593,6 +605,7 @@ export class Table {
       timersOn: this.timersOn,
       timers: { ...this.timers },
       esChe: this.esChe,
+      peekLog: this.peekLog,
       debug: !!this.state && this.debug,
       game: !this.state ? null : inGame ? getPlayerView(this.state, seatId) : spectator ? getSpectatorView(this.state) : null,
       deadline: this.deadline,

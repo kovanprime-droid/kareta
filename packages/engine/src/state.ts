@@ -256,6 +256,16 @@ export function isMinority(s: GameState, org: Org): boolean {
 export function addLog(s: GameState, e: Omit<LogEntryInput, 'n' | 'turn'>): void {
   s.log.push({ n: ++s.logSeq, turn: s.turnNumber, ...e } as any);
 }
+/**
+ * Лог подсмотров (включается в лобби): кто чью скрытую информацию посмотрел.
+ * Пишется только факт и вид информации, сами карты и принадлежности — никогда.
+ * what: hand — багаж, affiliation — принадлежность, info — принадлежность и профессия,
+ * trade — карты в чужом обмене (target и target2 — участники обмена).
+ */
+export function addPeek(s: GameState, viewer: PlayerId, target: PlayerId, what: 'hand' | 'affiliation' | 'info' | 'trade', target2?: PlayerId): void {
+  if (!s.config.peekLog) return;
+  addLog(s, { type: 'peek', viewer, target, what, ...(target2 ? { target2 } : {}) });
+}
 export function addPrivate(s: GameState, pid: PlayerId, e: Omit<LogEntryInput, 'n' | 'turn'>): void {
   (s.privateLog[pid] ??= []).push({ n: ++s.logSeq, turn: s.turnNumber, ...e } as any);
   // Подражатель (решение 6.5): запоминаем, кто чью принадлежность видел.

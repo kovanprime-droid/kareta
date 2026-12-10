@@ -75,6 +75,8 @@ export interface GameConfig {
   timers: Record<TimerKind, number>;
   /** Действие «Есть чё? (Атака)» включено в лобби. */
   esChe?: boolean;
+  /** Лог «кто чьи карты смотрел» включён в лобби (в общий журнал пишутся записи type: 'peek'). */
+  peekLog?: boolean;
 }
 
 export interface GameState {

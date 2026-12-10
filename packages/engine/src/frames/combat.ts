@@ -3,6 +3,7 @@ import { BOOSTERS, RETURNS_TO_DECK } from '../data';
 import type { FrameHandler } from '../engine';
 import {
   addLog,
+  addPeek,
   addPrivate,
   allIds,
   check,
@@ -592,6 +593,7 @@ export const combatHandler: FrameHandler = {
         if (!f.seen) {
           f.seen = true;
           addPrivate(s, W, { type: 'sawHand', player: L, cards: visible.map((c) => c.id), hiddenOne: !!f.hidden });
+          addPeek(s, W, L, 'hand');
         }
         const takeable = visible.filter((c) => !isActiveBribe(s, c)).map((c) => c.uid);
         setPrompt(s, f, 'winnerTake', [W], 'choice', { player: W }, { [W]: { cards: visible, takeable } });
@@ -824,6 +826,7 @@ function applyWinnerChoice(s: GameState, f: Frame): void {
   if (f.choice === 'info') {
     const l = player(s, L);
     addPrivate(s, W, { type: 'sawInfo', player: L, affiliation: l.affiliation, profession: l.profession.id });
+    addPeek(s, W, L, 'info');
     setStep(f, 'insurer');
   } else {
     setStep(f, hasCard(s, L, 'casket') ? 'casket' : 'take');

@@ -27,6 +27,8 @@ export interface NewGameOptions {
   rig?: Rig;
   /** Включено ли действие «Есть чё? (Атака)». */
   esChe?: boolean;
+  /** Вести лог «кто чьи карты смотрел». */
+  peekLog?: boolean;
 }
 
 /** Отладочная раздача для одного игрока. */
@@ -55,7 +57,7 @@ export const NICK_COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9
 export function createGame(opts: NewGameOptions): GameState {
   const n = opts.players.length;
   if (n < 3 || n > 8) throw new Error('Игроков должно быть от 3 до 8');
-  const config: GameConfig = { timers: { ...DEFAULT_TIMERS, ...(opts.timers ?? {}) }, esChe: !!opts.esChe };
+  const config: GameConfig = { timers: { ...DEFAULT_TIMERS, ...(opts.timers ?? {}) }, esChe: !!opts.esChe, peekLog: !!opts.peekLog };
   const s: GameState = {
     version: 1,
     status: 'playing',

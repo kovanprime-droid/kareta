@@ -164,6 +164,11 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .sidelog ul { list-style: none; padding: 0; margin: 6px 0 0; max-height: calc(100vh - 110px); overflow: auto; font-size: 13px; }
 .sidelog li { padding: 3px 0; border-bottom: 1px solid var(--line); }
 .sidelog li.private { background: #4a3d1c; }
+.logs { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.logs .sidelog { position: static; }
+.peeklog ul { max-height: 150px; }
+.board:not(.phone) .logs .peeklog + .sidelog ul { max-height: calc(100vh - 300px); }
+.board.phone .logs { position: static; margin-top: 10px; }
 
 @media (max-width: 1100px) {
   .board { grid-template-columns: 1fr; }
@@ -437,3 +442,4 @@ button { touch-action: manipulation; }
   padding: 0 6px;
   font-size: 12px;
 }
+.board.phone .logs .sidelog { margin-top: 0; }

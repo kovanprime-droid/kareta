@@ -16,7 +16,7 @@ const REASONS: Record<string, string> = {
 
 /** Записи без информации о механиках и картах — в журнале не показываем. */
 export function logHidden(e: E): boolean {
-  return ['turnEnd', 'combatEnd', 'combatTotals', 'revolutionDone'].includes(e.type) || (e.type === 'winnerChoice' && e.choice !== 'info');
+  return ['turnEnd', 'combatEnd', 'combatTotals', 'revolutionDone', 'peek'].includes(e.type) || (e.type === 'winnerChoice' && e.choice !== 'info');
 }
 
 /** Текст записи журнала. nm — имя игрока по id. */
@@ -73,6 +73,14 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'declare': return `${p(e.player)} объявляет победу! Союзники: ${e.allies.map(p).join(', ') || 'нет'}; предметы у: ${e.items.map(p).join(', ')}`;
     case 'gameOver': if (e.winner && e.by && e.reason !== 'declared') return `ПАРТИЯ ОКОНЧЕНА. ${p(e.by)} совершил(а) ошибку. Побеждает ${orgName(e.winner)} (${REASONS[e.reason] ?? e.reason})`;
       return `ПАРТИЯ ОКОНЧЕНА. ${e.winner ? 'Побеждает ' + orgName(e.winner) : 'Без победителя'} (${REASONS[e.reason] ?? e.reason})`;
+    case 'peek':
+      switch (e.what) {
+        case 'hand': return `${p(e.viewer)} смотрел(а) багаж ${p(e.target)}`;
+        case 'affiliation': return `${p(e.viewer)} смотрел(а) принадлежность ${p(e.target)}`;
+        case 'info': return `${p(e.viewer)} смотрел(а) принадлежность и профессию ${p(e.target)}`;
+        case 'trade': return `${p(e.viewer)} смотрел(а) карты обмена ${p(e.target)} ↔ ${p(e.target2)}`;
+      }
+      return `${p(e.viewer)} смотрел(а) ${p(e.target)}`;
     // личный журнал
     case 'setup': return `Вам раздали: принадлежность ${orgName(e.affiliation)}, профессия «${profName(e.profession)}», багаж: ${e.hand.map(logCard).join(', ')}`;
     case 'drew': return `Вы взяли из колоды: ${logCard(e.card)}`;
