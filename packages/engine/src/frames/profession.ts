@@ -260,7 +260,7 @@ function effect(s: GameState, f: Frame): void {
       const t = player(s, p.target);
       if (p.kind === 'affiliation') addPrivate(s, pid, { type: 'sawAffiliation', player: t.id, affiliation: t.affiliation });
       else addPrivate(s, pid, { type: 'sawHand', player: t.id, cards: t.hand.map((c) => c.id) });
-      addPeek(s, pid, t.id, p.kind === 'affiliation' ? 'affiliation' : 'hand');
+      if (p.kind === 'affiliation') addPeek(s, pid, t.id, 'affiliation');
       break;
     }
     default:
