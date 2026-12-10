@@ -644,6 +644,13 @@ export class Bot {
     return n;
   }
 
+  /** Сколько Сумок у нашей команды: мои плюс известные у уверенных союзников. */
+  private teamBags(v: PlayerView): number {
+    let n = v.me!.hand.filter((c) => BAGS[c.id]).length;
+    for (const p of this.others(v)) if (this.pAlly(p) > 0.85) n += Math.min(1, this.items.expected(p, (x) => !!BAGS[x]));
+    return n;
+  }
+
   /** Известная профессия игрока, ещё годная к игре (открытая или подсмотренная). */
   private theirProf(p: PlayerId, v: PlayerView): string | null {
     const pl = v.players.find((x) => x.id === p);
@@ -665,6 +672,17 @@ export class Bot {
     if (prof === 'grand_master' && role === 'def') n++;
     if (prof === 'duelist') n += 0.5;
     if (prof === 'poison_mixer' || prof === 'doctor') n += 1;
+    return n;
+  }
+
+  /** Прибавка, которую игрок точно может сыграть сам (почти наверняка известные Кинжал/Перчатки/Двойник, Головорез/Великий мастер). */
+  private sureBoost(p: PlayerId, role: 'att' | 'def', v: PlayerView): number {
+    const sure = (id: string) => (this.items.expected(p, (x) => x === id) >= 0.8 ? 1 : 0);
+    let n = role === 'att' ? sure('dagger') : sure('gloves');
+    n += sure('shotgun');
+    const prof = this.theirProf(p, v);
+    if (prof === 'thug' && role === 'att') n++;
+    if (prof === 'grand_master' && role === 'def') n++;
     return n;
   }
 
@@ -974,12 +992,15 @@ export class Bot {
         s -= this.bounceBack(c.id, p, v);
         if (BAGS[c.id] && v.deckCount > 0) {
           // Сумка даёт мне добрать карту; отдать её союзнику — первый приоритет (автор).
-          // Союзник известен — Сумку ему важнее любой атаки и прочих обменов (они с союзником добирают карты по очереди).
-          s += 1 + 6 * Math.max(0, pA - 0.5) * 2 + (pA > 0.85 ? 12 : 0);
-          // Негласное правило: не оставляем противника без Сумки, пока в колоде 5+ карт.
-          // Обе Сумки у меня — отдаю противнику Сумку своей организации, Сумку противника оставляю себе.
-          const bothMine = hand.filter((x) => BAGS[x.id]).length >= 2;
-          if (bothMine && v.deckCount >= 5 && pA <= 0.85) s += BAGS[c.id] === this.myOrg ? (1 - pA) * 25 : -10;
+          // Союзник известен — Сумку ему в первую очередь (они с союзником добирают карты по очереди),
+          // но сильная атака важнее (автор: пользоваться атакующей позицией).
+          s += 1 + 6 * Math.max(0, pA - 0.5) * 2 + (pA > 0.85 ? 4 : 0);
+          // Правило вежливости: по Сумке в команде, пока в колоде 5+ карт. Обе Сумки у нашей команды —
+          // отдаю противнику Сумку своей организации (Сумку противника оставляем себе).
+          if (this.teamBags(v) >= 2 && v.deckCount >= 5) {
+            if (pA < 0.3) s += BAGS[c.id] === this.myOrg ? 25 : 10;
+            else s -= 10;
+          }
         }
         // Куртка: сменить свою слабую или использованную профессию; Чётки — помочь в этом союзнику.
         if (c.id === 'coat' && this.myProfWeak(v)) s += 4;
@@ -992,6 +1013,8 @@ export class Bot {
           s += 6 * Math.min(1, this.expectedItems(p, this.myOrg, v));
         // Середина игры: обмен с союзником почти всегда полезнее, чем совать плохую карту противнику.
         if (pA > 0.85 && teamKnown) s += 0.3;
+        // У союзника Сумка — предлагаю ему обмен ненужной картой, чтобы он мог отдать Сумку в ответ (автор).
+        if (pA > 0.85 && v.deckCount > 0 && !BAGS[c.id] && this.value(c.id, this.myOrg, v) < 3 && this.items.expected(p, (x) => !!BAGS[x]) >= 0.7) s += 4;
         // Талмуд: закрыть свою использованную сильную профессию, поменявшись с союзником.
         if (c.id === 'tome' && pA > 0.85 && this.usedStrong(v)) s += 6;
         // Противник скорее откажет.
@@ -1232,13 +1255,14 @@ export class Bot {
       // Кольцо с ядом при ничьей, Знаток ядов, Врач.
       const ring = opts.find((o) => o.id === 'poison_ring');
       if (ring && !forced && t.att === t.def) return { type: 'playItem', uid: ring.uid };
-      const losing = forced ? forced === otherPlayer : want === 'def' ? theirT > mineT : theirT >= mineT;
+      // Ничья — не поражение (атакующий только добирает карту): Врача и Знатока ядов на неё не тратим (автор).
+      const losing = forced ? forced === otherPlayer : theirT > mineT;
       if (!losing) return { type: 'ok' };
       const pm = opts.find((o) => o.id === 'poison_mixer');
       if (pm && this.pAlly(wantedPlayer) > 0.75 && this.pAlly(otherPlayer) < 0.3) return { type: 'playProfession', params: { winner: want } };
       const doc = opts.find((o) => o.id === 'doctor');
-      // Врач: спасти союзника, у которого может быть что брать.
-      if (doc && this.pAlly(otherPlayer) < 0.3 && (wantedPlayer === this.id ? this.myItemCount(v) > 0 : this.pAlly(wantedPlayer) > 0.8)) return { type: 'playProfession' };
+      // Врач — сильная профессия на всю игру: только чтобы не отдать противнику наши победные предметы.
+      if (doc && this.pAlly(otherPlayer) < 0.3 && (wantedPlayer === this.id ? this.myItemCount(v) > 0 : this.pAlly(wantedPlayer) > 0.8 && this.expectedItems(wantedPlayer, this.myOrg, v) >= 0.6)) return { type: 'playProfession' };
       return { type: 'ok' };
     }
 
@@ -1258,7 +1282,7 @@ export class Bot {
     if (wantedPlayer !== this.id) {
       const ringAlly = this.items.expected(wantedPlayer, (x) => x === 'poison_ring') >= 0.7;
       if (t.att === t.def && ringAlly) return { type: 'ok' };
-      if (this.theirBoost(wantedPlayer, want, v) >= deficit) return { type: 'ok' };
+      if (this.sureBoost(wantedPlayer, want, v) >= deficit) return { type: 'ok' };
     }
     const played: any[] = c.played ?? [];
     const enemyBoosters = played.filter((e) => e.side !== want && ['dagger', 'gloves', 'throwing_knives', 'whip', 'shotgun', 'weather_vane'].includes(e.id));
@@ -1377,7 +1401,9 @@ export class Bot {
     for (const x of cards) {
       if (!takeable.includes(x.uid)) continue;
       // Мне — ценность карты, ему — потеря.
-      const s = this.value(x.id, this.myOrg, v) - pA * this.value(x.id, this.myOrg, v) + (1 - pA) * this.value(x.id, other(this.myOrg), v);
+      let s = this.value(x.id, this.myOrg, v) - pA * this.value(x.id, this.myOrg, v) + (1 - pA) * this.value(x.id, other(this.myOrg), v);
+      // Правило вежливости: по Сумке в команде — у нас Сумка есть, последнюю у противника не забираем, пока в колоде 5+ карт.
+      if (BAGS[x.id] && v.deckCount >= 5 && this.teamBags(v) >= 1 && pA < 0.5) s -= 20;
       if (!best || s > best.s) best = { uid: x.uid, s };
     }
     if (!best || best.s <= 0.5) return { type: 'choose', value: null };
