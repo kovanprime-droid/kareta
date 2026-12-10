@@ -1051,6 +1051,8 @@ export class Bot {
         if (pA > 0.85 && teamKnown) s += 0.3;
         // У союзника Сумка — предлагаю ему обмен ненужной картой, чтобы он мог отдать Сумку в ответ (автор).
         if (pA > 0.85 && v.deckCount > 0 && !BAGS[c.id] && this.value(c.id, this.myOrg, v) < 3 && this.items.expected(p, (x) => !!BAGS[x]) >= 0.7) s += 4;
+        // «Хранитель»: чужой победный предмет — союзнику-Великому мастеру, у него его отнимут в последнюю очередь.
+        if (VICTORY[c.id] === other(this.myOrg) && pA > 0.85 && this.myProf(v) !== 'grand_master' && this.theirProf(p, v) === 'grand_master') s += 4;
         // Сам атаковать не уверен — боевые предметы отдаю союзнику, который атакует (автор, партия 14).
         if (COMBAT_ITEMS.has(c.id) && pA > 0.85 && myAttack < 1 && this.isAttacker(p, v)) s += 3;
         // Талмуд: закрыть свою использованную сильную профессию, поменявшись с союзником.
@@ -1111,6 +1113,8 @@ export class Bot {
       if (lost && v.turnNumber - lost.turn < 30 && this.myBoost('att', v) <= lost.boost) s -= 6;
       const last = this.lastAttackTurn.get(this.id);
       if (last !== undefined && v.turnNumber - last < 2) s -= 1;
+      // «Хранитель» (автор, партия 20): Великий мастер почти не нападает — он держит чужие победные предметы под защитой.
+      if (this.myProf(v) === 'grand_master') s -= 2;
       if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s };
     }
     return best;
