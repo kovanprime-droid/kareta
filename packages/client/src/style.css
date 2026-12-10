@@ -167,6 +167,8 @@ td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .logs { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 8px; }
 .logs .sidelog { position: static; }
 .peeklog ul { max-height: 150px; }
+.peekhead { display: flex; align-items: center; gap: 6px; margin: 0; }
+.peektoggle { margin-left: auto; font-size: 12px; padding: 2px 8px; }
 .board:not(.phone) .logs .peeklog + .sidelog ul { max-height: calc(100vh - 300px); }
 .board.phone .logs { position: static; margin-top: 10px; }
 

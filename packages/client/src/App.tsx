@@ -1354,15 +1354,39 @@ function PeekLog({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   // После Философа принадлежности перемешаны — показываем только записи после последнего перемешивания.
   const reset = Math.max(0, ...g.log.filter((e) => e.type === 'peekReset').map((e) => e.n));
   const peeks = g.log.filter((e) => e.type === 'peek' && e.n > reset).sort((a, b) => b.n - a.n);
+  // Свёрнут ли лог — запоминаем в браузере.
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem('peekLogCollapsed') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try {
+      localStorage.setItem('peekLogCollapsed', next ? '0' : '1');
+    } catch {
+      /* без localStorage просто не запоминаем */
+    }
+  };
   if (!peeks.length) return null;
   return (
     <div className="sidelog peeklog">
-      <h3>👁 Кто кого смотрел</h3>
-      <ul>
-        {peeks.map((e) => (
-          <li key={e.n}>{colorNames(logText(e, (id) => `\u0001${id}\u0002`), g, nm)}</li>
-        ))}
-      </ul>
+      <h3 className="peekhead">
+        👁 Кто кого смотрел{!open && <span className="hint"> ({peeks.length})</span>}
+        <button className="peektoggle" onClick={toggle} title={open ? 'Свернуть' : 'Развернуть'}>
+          {open ? '▲ Свернуть' : '▼ Развернуть'}
+        </button>
+      </h3>
+      {open && (
+        <ul>
+          {peeks.map((e) => (
+            <li key={e.n}>{colorNames(logText(e, (id) => `\u0001${id}\u0002`), g, nm)}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
