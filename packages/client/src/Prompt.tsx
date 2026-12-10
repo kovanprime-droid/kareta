@@ -605,7 +605,10 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
       )}
       {priv.options !== undefined && <PlayPanel g={g} nm={nm} act={act} options={options} />}
       <div className="row okrow">
-        <OkButton onClick={() => act({ type: 'ok' })} />
+        <OkButton
+          label={(g.prompt?.public as Any)?.window === 'combat' ? 'ПАС' : undefined}
+          onClick={() => act({ type: 'ok' })}
+        />
       </div>
     </div>
   );
@@ -613,7 +616,7 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
 
 /** Кнопка «Ок» в окнах реакции. Первые доли секунды после появления окна не нажимается:
  *  на телефоне повторное касание по карте иначе попадает в «Ок», который съехал на её место. */
-function OkButton({ onClick }: { onClick: () => void }) {
+function OkButton({ onClick, label = 'Ок' }: { onClick: () => void; label?: string }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     const t = window.setTimeout(() => setArmed(true), 700);
@@ -621,7 +624,7 @@ function OkButton({ onClick }: { onClick: () => void }) {
   }, []);
   return (
     <button className="ok okbtn" data-hotkey="Space" disabled={!armed} onClick={onClick}>
-      Ок <span className="hk">(Пробел)</span>
+      {label} <span className="hk">(Пробел)</span>
     </button>
   );
 }
