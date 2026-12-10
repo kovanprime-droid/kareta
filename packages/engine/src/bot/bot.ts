@@ -126,6 +126,8 @@ export class Bot {
   private usedProf = new Set<PlayerId>();
   /** Когда бот последний раз видел руку игрока (Грамота и т.п.). */
   private sawHandAt = new Map<PlayerId, number>();
+  /** Кому бот проиграл, нападая, и с какой своей прибавкой. */
+  private lostTo = new Map<PlayerId, { turn: number; boost: number }>();
   /** От кого и на каком ходу пришла карта (по id), чтобы не гонять её туда-обратно. */
   private gotFrom = new Map<string, { from: PlayerId; turn: number }>();
   private view: PlayerView | null = null;
@@ -189,6 +191,10 @@ export class Bot {
       case 'combatTotals':
         if (this.combat) this.combat.totals = { att: e.att as number, def: e.def as number };
         break;
+      case 'combatResult':
+        // Проиграл, нападая, — запоминаем: на этого игрока без нового преимущества не идём (автор).
+        if (e.attacker === me && e.winner !== me) this.lostTo.set(P(e.defender), { turn: e.turn as number, boost: this.view ? this.myBoost('att', this.view) : 0 });
+        break;
       case 'combatEnd':
         this.combat = null;
         break;
@@ -233,12 +239,15 @@ export class Bot {
       }
       case 'professionChanged':
         this.usedProf.delete(P(e.player));
+        this.profKnown.delete(P(e.player));
         break;
       case 'tradeEffect':
         if (e.card === 'bag_blank' && e.player !== me && e.target !== me) b.sameTeam(P(e.player), P(e.target), EV.bagSeen);
         if (e.card === 'tome' || e.card === 'brick' || e.card === 'coat' || e.card === 'chaplet') {
           this.usedProf.delete(P(e.player));
           this.usedProf.delete(P(e.target));
+          this.profKnown.delete(P(e.player));
+          this.profKnown.delete(P(e.target));
         }
         // Обменное свойство раскрывает карту: она теперь у получателя.
         if (e.target !== me && e.card !== 'bag_blank') this.items.gained(P(e.target), e.card as string);
@@ -635,6 +644,30 @@ export class Bot {
     return n;
   }
 
+  /** Известная профессия игрока, ещё годная к игре (открытая или подсмотренная). */
+  private theirProf(p: PlayerId, v: PlayerView): string | null {
+    const pl = v.players.find((x) => x.id === p);
+    const id = (pl?.professionRevealed && pl.profession) || this.profKnown.get(p) || null;
+    if (!id) return null;
+    if (profDef(id).oncePerGame && this.usedProf.has(p)) return null;
+    return id;
+  }
+
+  /** Сколько игрок p добавит себе в стычке по тому, что бот о нём знает (предметы и профессия). */
+  private theirBoost(p: PlayerId, role: 'att' | 'def', v: PlayerView): number {
+    const has = (id: string) => Math.min(1, this.items.expected(p, (x) => x === id));
+    let n = 0;
+    n += role === 'att' ? has('dagger') : has('gloves');
+    n += 1.5 * has('shotgun');
+    n += 0.5 * has('weather_vane');
+    const prof = this.theirProf(p, v);
+    if (prof === 'thug' && role === 'att') n++;
+    if (prof === 'grand_master' && role === 'def') n++;
+    if (prof === 'duelist') n += 0.5;
+    if (prof === 'poison_mixer' || prof === 'doctor') n += 1;
+    return n;
+  }
+
   /** Доступная профессия бота (или null). */
   private myProf(v: PlayerView): string | null {
     const p = v.me!.profession;
@@ -986,11 +1019,17 @@ export class Bot {
       const pA = this.pAlly(p);
       if (pA > 0.6) continue;
       const est = this.combatEstimate(this.id, p, v);
-      const margin = est.att + this.myBoost('att', v) - est.def - 0.3;
+      // Известные боевые предметы и профессия защищающегося (Перчатки, Великий мастер и т.п.) — автор.
+      const margin = est.att + this.myBoost('att', v) - est.def - this.theirBoost(p, 'def', v) - 0.3;
       // Исходы: ничья вероятна при равных силах (1 на 1 без карт — ничья, атакующий добирает карту).
-      const pTie = 0.65 * Math.exp(-margin * margin * 1.5);
-      const pWin = (1 - pTie) / (1 + Math.exp(-1.8 * margin));
-      const pLose = 1 - pTie - pWin;
+      let pTie = 0.65 * Math.exp(-margin * margin * 1.5);
+      let pWin = (1 - pTie) / (1 + Math.exp(-1.8 * margin));
+      let pLose = 1 - pTie - pWin;
+      // Кольцо с ядом: ничья достаётся владельцу Кольца.
+      const ringThem = Math.min(1, this.items.expected(p, (x) => x === 'poison_ring'));
+      const ringMe = v.me!.hand.some((c) => c.id === 'poison_ring') ? 1 : 0;
+      if (ringMe) { pWin += pTie * (1 - ringThem); pTie *= ringThem; }
+      else if (ringThem) { pLose += pTie * ringThem; pTie *= 1 - ringThem; }
       const myItemsThere = this.expectedItems(p, this.myOrg, v);
       const theirItems = this.expectedItems(p, other(this.myOrg), v);
       const loot = Math.min(1, myItemsThere) * 10 + Math.min(1, theirItems) * 6;
@@ -1004,6 +1043,9 @@ export class Bot {
       let s = pWin * gain + pTie * tieVal - pLose * loseCost - Math.max(0, pA - 0.45) * 8;
       // Затянувшаяся партия: команды держат чужие предметы, победа возможна только отбором — нападаем смелее.
       if (pA < 0.2 && v.turnNumber > 120) s += Math.min(5, (v.turnNumber - 120) / 40);
+      // Недавно проиграл этому игроку, а преимущества с тех пор не прибавилось — не нападаю (автор).
+      const lost = this.lostTo.get(p);
+      if (lost && v.turnNumber - lost.turn < 30 && this.myBoost('att', v) <= lost.boost) s -= 6;
       const last = this.lastAttackTurn.get(this.id);
       if (last !== undefined && v.turnNumber - last < 2) s -= 1;
       if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s };
@@ -1211,6 +1253,13 @@ export class Bot {
     // Кольцо с ядом спасёт ничью позже: если я главный и с Кольцом, а сейчас ничья — ждём.
     if (t.att === t.def && (role === 'att' || role === 'def') && v.me!.hand.some((x) => x.id === 'poison_ring')) return { type: 'ok' };
     const deficit = theirT - mineT + (want === 'att' ? 1 : 0);
+    // Бои разыгрываем с минимальными затратами (автор): если у нашего главного бойца известно Кольцо с ядом
+    // (а сейчас ничья) или своя прибавка закрывает разрыв — ничего не играю, пусть играет он.
+    if (wantedPlayer !== this.id) {
+      const ringAlly = this.items.expected(wantedPlayer, (x) => x === 'poison_ring') >= 0.7;
+      if (t.att === t.def && ringAlly) return { type: 'ok' };
+      if (this.theirBoost(wantedPlayer, want, v) >= deficit) return { type: 'ok' };
+    }
     const played: any[] = c.played ?? [];
     const enemyBoosters = played.filter((e) => e.side !== want && ['dagger', 'gloves', 'throwing_knives', 'whip', 'shotgun', 'weather_vane'].includes(e.id));
     const enemySupporters = (c.supporters ?? []).filter((x: any) => x.side !== want).map((x: any) => x.p);
