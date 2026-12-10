@@ -421,8 +421,10 @@ function Turn({ g, nm, act, priv }: Ctx & { priv: Any }) {
             Закончить ход <span className="hk">(Пробел)</span>
           </button>
         ) : (
-          <button className="link" data-hotkey="Space" onClick={() => act({ type: 'endTurn' })}>
-            закончить ход без действия <span className="hk">(Пробел)</span>
+          // Без горячей клавиши: Пробелом закрывают окно «Понятно», и если оно успело закрыться само,
+          // нажатие попадало сюда и ход пропадал (партии 19 и 20).
+          <button className="link" onClick={() => act({ type: 'endTurn' })}>
+            закончить ход без действия
           </button>
         )}
       </div>
