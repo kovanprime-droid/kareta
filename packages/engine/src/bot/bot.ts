@@ -901,6 +901,8 @@ export class Bot {
     // и в середине игры (партия 24: Бета и Альфа пропускали ход, держа карты для союзника).
     // Отдать плохую карту уверенному противнику — тоже лучше пропуска.
     else if (tr && this.safeTrade(tr, v)) tr.score = Math.max(tr.score, 0.55);
+    // Пропуск — крайняя мера (автор): почти нейтральный обмен (например, Кирпич или Молот противнику) лучше пропуска.
+    else if (tr && tr.score >= -1) tr.score = Math.max(tr.score, 0.51);
     // Автор (партия 24): без уверенного перевеса не атакуем ради ничьей/карты — её можно взять обменом.
     // Не вредный обмен тогда важнее; пропуск — всё равно последний.
     if (tr && atk && v.deckCount > 0 && atk.pWin < 0.6 && this.safeTrade(tr, v)) tr.score = Math.max(tr.score, atk.score + 0.1);
@@ -1163,6 +1165,8 @@ export class Bot {
       if (last !== undefined && v.turnNumber - last < 2) s -= 1;
       // «Хранитель» (автор, партия 20): Великий мастер почти не нападает — он держит чужие победные предметы под защитой.
       if (this.myProf(v) === 'grand_master') s -= 2;
+      // Автор: в начале, пока никто никого не знает, атаки ради ничьей нужны; потом — без уверенности не атакуем.
+      if (v.deckCount > 0 && pWin < 0.6 && this.b!.bestTeam().p >= 0.6) s = Math.min(s, 0.3);
       if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s, pWin };
     }
     return best;
