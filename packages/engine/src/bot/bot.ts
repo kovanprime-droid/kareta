@@ -1,6 +1,6 @@
 // Бот: играет за одно место, видит только PlayerView своего игрока (то же, что видел бы человек),
 // отвечает теми же действиями, что и люди. Никакой скрытой информации о чужих руках и командах.
-import { BAGS, LUGGAGE, profDef, VICTORY } from '../data';
+import { BAGS, LUGGAGE, profDef, TRADE_EFFECT, VICTORY } from '../data';
 import type { Action, LogEntry, Org, PlayerId } from '../types';
 import type { PlayerView } from '../view';
 import { Beliefs, other } from './beliefs';
@@ -901,6 +901,12 @@ export class Bot {
         return { type: 'choose', value: this.worstCardFor(v, priv.cards, this.loserOrPriest(v, pr.public as any)) };
       case 'giveWill':
         return this.onGiveWill(v);
+      case 'scientistPick':
+        return { type: 'choose', value: this.scientistPick(v, priv) };
+      case 'resellerAdd':
+        return { type: 'choose', value: this.resellerAdd(v) };
+      case 'resellerAssign':
+        return { type: 'choose', value: this.resellerAssign(v, priv) };
       case 'casketHide':
         return { type: 'choose', value: this.bestCard(v, priv.cards) };
       case 'tradeEffect':
@@ -1108,6 +1114,58 @@ export class Bot {
     if (!ally || items + bags < need - 0.3) return false;
     // Сам готов объявить, но не уверен в составе — атака ради информации осмысленна.
     return !this.readyButUnsure(v);
+  }
+
+  /**
+   * Учёный в обмене противников: Сумку, Монокль, Грамоту выполняю сам (добираю карту или смотрю получателя);
+   * иначе запрещаю самое полезное им обменное свойство.
+   */
+  private scientistPick(v: PlayerView, priv: any): { uid: string; mode: 'perform' | 'forbid' } {
+    const cards: { uid: string; id: string }[] = priv.cards;
+    const perform = cards.find((c) => BAGS[c.id] && v.deckCount > 0) ?? cards.find((c) => c.id === 'monocle' || c.id === 'privilege');
+    if (perform) return { uid: perform.uid, mode: 'perform' };
+    const fx = cards.filter((c) => TRADE_EFFECT.has(c.id));
+    const worth = (id: string) => (['tome', 'chaplet', 'coat', 'compass', 'sextant', 'mirror'].includes(id) ? 5 : 1);
+    fx.sort((a, b) => worth(b.id) - worth(a.id));
+    return { uid: (fx[0] ?? cards[0]).uid, mode: 'forbid' };
+  }
+
+  /** Перекупщик: добавляю свою самую плохую для нас карту (она уйдёт противнику). */
+  private resellerAdd(v: PlayerView): string {
+    const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && !(c.id === 'bribe' && v.me!.bribe));
+    const score = (id: string) => this.value(id, this.myOrg, v) + this.value(id, other(this.myOrg), v) * 0.5 - (BAD.has(id) ? 5 : 0);
+    hand.sort((a, b) => score(a.id) - score(b.id));
+    return hand[0].uid;
+  }
+
+  /** Перекупщик: лучшее для нас себе, противникам — худшее для них; ни одна карта не возвращается владельцу. */
+  private resellerAssign(v: PlayerView, priv: any): Record<string, PlayerId> {
+    const cards: { uid: string; id: string; owner: PlayerId }[] = priv.cards;
+    const pkg: string[] | null = priv.marauderPackage;
+    const units: { uids: string[]; ids: string[]; owner: PlayerId }[] = [];
+    for (const c of cards) {
+      if (pkg && pkg.includes(c.uid)) {
+        const u = units.find((x) => x.uids.some((y) => pkg.includes(y)));
+        if (u) { u.uids.push(c.uid); u.ids.push(c.id); continue; }
+      }
+      units.push({ uids: [c.uid], ids: [c.id], owner: c.owner });
+    }
+    const people = [...new Set(cards.map((c) => c.owner))];
+    if (!people.includes(this.id)) people.push(this.id);
+    const unitScore = (u: { ids: string[] }, to: PlayerId) =>
+      u.ids.reduce((s, id) => s + (to === this.id ? this.value(id, this.myOrg, v) : -this.value(id, other(this.myOrg), v) * (1 - this.pAlly(to)) + this.value(id, this.myOrg, v) * this.pAlly(to)), 0);
+    let best: { val: Record<string, PlayerId>; s: number } | null = null;
+    const perm = (arr: PlayerId[]): PlayerId[][] => (arr.length <= 1 ? [arr] : arr.flatMap((x, i) => perm([...arr.slice(0, i), ...arr.slice(i + 1)]).map((r) => [x, ...r])));
+    for (const order of perm(people)) {
+      if (units.some((u, i) => order[i] === u.owner)) continue;
+      const sc = units.reduce((s, u, i) => s + unitScore(u, order[i]), 0);
+      if (!best || sc > best.s) {
+        const val: Record<string, PlayerId> = {};
+        units.forEach((u, i) => u.uids.forEach((x) => (val[x] = order[i])));
+        best = { val, s: sc };
+      }
+    }
+    return best!.val;
   }
 
   /** У меня хватает своих предметов, но для объявления не хватает уверенности. */
@@ -1484,7 +1542,12 @@ export class Bot {
   private onWindow(v: PlayerView, pub: any, priv: any): Action | null {
     const w = pub.window;
     if (w === 'rum') return this.onRum(v, pub, priv);
-    if (w === 'tradeIntervene') return { type: 'ok' };
+    if (w === 'tradeIntervene') {
+      // Перекупщик (автор): вмешиваемся только в обмен двух уверенных противников.
+      // Учёный — по тому же принципу (автор).
+      if ((priv.canIntervene === 'reseller' || priv.canIntervene === 'scientist') && this.pAlly(pub.from) < 0.15 && this.pAlly(pub.to) < 0.15) return { type: 'playProfession' };
+      return { type: 'ok' };
+    }
     const opts: any[] = priv.options ?? [];
     if (!opts.length) return { type: 'ok' };
     const c = pub; // publicCombat
