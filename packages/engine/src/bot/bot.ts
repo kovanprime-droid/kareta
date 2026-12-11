@@ -1320,11 +1320,14 @@ export class Bot {
     }
 
     // Окно стычки: играем, только если наша сторона не выигрывает (берём самое дешёвое средство).
-    const losing = want === 'def' ? theirT > mineT : theirT >= mineT;
+    // Ничья для защиты не спасает, если у атакующего известное Кольцо с ядом: он выиграет её после стычки,
+    // а Перчатки и прочее тогда уже не сыграть (партия 21: Гамма держал Перчатки, Слав дважды взял ничью Кольцом).
+    const ringVsDef = want === 'def' && theirT === mineT && !forced && this.items.expected(c.attacker, (x) => x === 'poison_ring') >= 0.5;
+    const losing = want === 'def' ? theirT > mineT || ringVsDef : theirT >= mineT;
     if (!losing || forced === wantedPlayer) return { type: 'ok' };
     // Кольцо с ядом спасёт ничью позже: если я главный и с Кольцом, а сейчас ничья — ждём.
     if (t.att === t.def && (role === 'att' || role === 'def') && v.me!.hand.some((x) => x.id === 'poison_ring')) return { type: 'ok' };
-    const deficit = theirT - mineT + (want === 'att' ? 1 : 0);
+    const deficit = theirT - mineT + (want === 'att' || ringVsDef ? 1 : 0);
     // Бои разыгрываем с минимальными затратами (автор): если у нашего главного бойца известно Кольцо с ядом
     // (а сейчас ничья) или своя прибавка закрывает разрыв — ничего не играю, пусть играет он.
     if (wantedPlayer !== this.id) {
