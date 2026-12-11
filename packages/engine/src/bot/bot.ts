@@ -121,6 +121,9 @@ export class Bot {
   private deckSeen: string[] | null = null;
   /** Сколько раз кто отказал боту в обмене. */
   private refusals = new Map<PlayerId, number>();
+  /** Карты, которые могут лежать в колоде, когда её состав известен (после того как она опустела); иначе null. */
+  private deckPool: string[] | null = null;
+  private pendingReturns: string[] = [];
   private monocleRefused = new Set<PlayerId>();
   /** Чтобы не повторять одно и то же: кому что предлагал. */
   private offered = new Map<string, number>();
@@ -170,6 +173,9 @@ export class Bot {
     if (this.pendingProf && !(pr && pr.kind === 'window' && (pr.public as any).window === 'rum')) this.applyPending(v);
     // Своя принадлежность могла смениться (Стратег/Философ) — сверяемся.
     if (this.b.myOrg !== v.me.affiliation) this.b.reset(v.me.affiliation as Org);
+    // Колода опустела — дальше её состав известен: туда попадают только сыгранные разовые предметы.
+    if (v.deckCount === 0) this.deckPool = [];
+    else if (this.deckPool && v.deckCount > this.deckPool.length) this.deckPool = null;
     if (v.table.revealed && v.table.org) this.b.knowTable(v.table.org as Org);
   }
 
@@ -212,6 +218,19 @@ export class Bot {
         break;
       case 'combatEnd':
         this.combat = null;
+        // Разовые боевые предметы стычки ушли в колоду (автор: в пустой колоде лежат известные карты).
+        if (this.deckPool) this.deckPool.push(...this.pendingReturns);
+        this.pendingReturns = [];
+        break;
+      case 'drew': {
+        // Я взял карту из колоды известного состава — её там больше нет.
+        const i = this.deckPool ? this.deckPool.indexOf(e.card as string) : -1;
+        if (i >= 0) this.deckPool!.splice(i, 1);
+        break;
+      }
+      case 'tieDraw':
+      case 'emptyHandDraw':
+        this.drewFromDeck(P(e.player));
         break;
       case 'support': {
         const c = this.combat;
@@ -271,6 +290,7 @@ export class Bot {
         if (e.choice === 'info' && this.combat) this.markSeen(P(e.player), P(e.player) === this.combat.att ? this.combat.def : this.combat.att);
         break;
       case 'tradeEffect':
+        if (e.card === 'bag_blank') this.drewFromDeck(P(e.player));
         if (e.card === 'monocle') this.markSeen(P(e.player), P(e.target));
         if (e.card === 'bag_blank' && e.player !== me && e.target !== me) b.sameTeam(P(e.player), P(e.target), EV.bagSeen);
         if (e.card === 'tome' || e.card === 'brick' || e.card === 'coat' || e.card === 'chaplet') {
@@ -284,6 +304,7 @@ export class Bot {
         break;
       case 'combatItem': {
         const pl = P(e.player);
+        if (RETURNS.has(e.card as string)) this.pendingReturns.push(e.card as string);
         if (e.card === 'net' && e.target) b.sameTeam(pl, P(e.target), EV.netTarget);
         if (pl !== me && !RETURNS.has(e.card as string)) this.items.gained(pl, e.card as string);
         break;
@@ -295,6 +316,7 @@ export class Bot {
         if (profDef(id).oncePerGame) this.usedProf.add(pl);
         const t = e.target ? P(e.target) : null;
         if (id === 'spy' && t) this.markSeen(pl, t);
+        if (id === 'insurer') this.drewFromDeck(pl);
         if (pl === me) break;
         switch (id) {
           case 'hypnotist':
@@ -338,6 +360,7 @@ export class Bot {
         break;
       }
       case 'rum':
+        if (this.deckPool) this.deckPool.push('rum');
         if (e.player !== me) b.sameTeam(P(e.player), P(e.target), EV.rum);
         if (e.player !== me) this.items.lostKnown(P(e.player), 'rum');
         break;
@@ -1291,10 +1314,13 @@ export class Bot {
     const def: PlayerId = pub.defender;
     const pa = this.pAlly(att);
     const pd = this.pAlly(def);
-    // Священник: отменить стычку, если противник атакует союзника и, похоже, побеждает.
+    // Священник: отменить стычку, если противник атакует союзника, похоже, побеждает (с учётом известных
+    // предметов и Кольца с ядом) и союзнику есть что терять (автор, партия 27).
     if (priv.priest && pa < 0.3 && pd > 0.7) {
       const t = pub.totals ?? { att: 1, def: 1 };
-      if (t.att > t.def) return { type: 'playProfession' };
+      const margin = t.def + this.theirBoost(def, 'def', v) - t.att - this.theirBoost(att, 'att', v);
+      const valuable = this.items.expected(def, (x) => this.isValuable(x)) >= 0.5 || this.hand(v, def) >= 4;
+      if (this.priestLosing(margin, att, def, v) && valuable) return { type: 'playProfession' };
     }
     if (pa - pd > 0.35 && pa > 0.6) return { type: 'support', side: 'att' };
     if (pd - pa > 0.35 && pd > 0.6) return { type: 'support', side: 'def' };
@@ -1303,9 +1329,43 @@ export class Bot {
 
   private onDefenderPriest(v: PlayerView, pub: any, priv: any): Action {
     if (!priv.priest) return { type: 'ok' };
-    const est = this.combatEstimate(pub.attacker, this.id, v);
-    if (est.att > est.def + this.myBoost('def', v) + 0.3 && this.myItemCount(v) > 0) return { type: 'playProfession' };
+    const att: PlayerId = pub.attacker;
+    const est = this.combatEstimate(att, this.id, v);
+    // Автор (партия 27): Священник в защите — если, скорее всего, проигрываю (известные боевые предметы, Кольцо с ядом
+    // у атакующего) и теряю ценное: любой победный предмет (свой или противника), Сумку или боевой предмет.
+    const margin = est.def + this.myBoost('def', v) - est.att - this.theirBoost(att, 'att', v);
+    const valuable = v.me!.hand.some((c) => this.isValuable(c.id));
+    if (this.priestLosing(margin, att, this.id, v) && valuable) return { type: 'playProfession' };
     return { type: 'ok' };
+  }
+
+  /** Игрок взял карту из колоды. Если состав колоды известен — у него одна из этих карт (одна — значит точно она). */
+  private drewFromDeck(p: PlayerId): void {
+    const pool = this.deckPool;
+    if (!pool || !pool.length) return;
+    if (p === this.id) return; // свою карту увижу в личном журнале
+    if (pool.length === 1) {
+      this.items.gained(p, pool[0]);
+      pool.length = 0;
+      return;
+    }
+    for (const id of new Set(pool)) this.items.gainedMaybe(p, id, pool.filter((x) => x === id).length / pool.length);
+  }
+
+  /** Ценное, что жалко отдать победителю: победные предметы (любые), Сумки, боевые предметы. */
+  private isValuable(id: string): boolean {
+    return !!VICTORY[id] || !!BAGS[id] || COMBAT_ITEMS.has(id);
+  }
+
+  /** Защита, скорее всего, проигрывает: margin = защита − атака с известными прибавками. Ничья проиграна, если у
+   *  атакующего известное Кольцо с ядом (а у защищающегося нет). У атакующего 2+ предмета — Священник ещё и заберёт
+   *  один, поэтому играем и при равенстве (автор). */
+  private priestLosing(margin: number, att: PlayerId, def: PlayerId, v: PlayerView): boolean {
+    const ringAtt = this.items.expected(att, (x) => x === 'poison_ring') >= 0.5;
+    const ringDef = def === this.id ? v.me!.hand.some((c) => c.id === 'poison_ring') : this.items.expected(def, (x) => x === 'poison_ring') >= 0.5;
+    if (margin < -0.3) return true;
+    if (margin < 0.3 && ringAtt && !ringDef) return true;
+    return margin < 0.3 && !ringDef && this.hand(v, att) >= 2 && v.deckCount < 20;
   }
 
   private onQuietPoll(v: PlayerView, pub: any): Action {
@@ -1361,8 +1421,13 @@ export class Bot {
       const pm = opts.find((o) => o.id === 'poison_mixer');
       if (pm && this.pAlly(wantedPlayer) > 0.75 && this.pAlly(otherPlayer) < 0.3) return { type: 'playProfession', params: { winner: want } };
       const doc = opts.find((o) => o.id === 'doctor');
-      // Врач — сильная профессия на всю игру: только чтобы не отдать противнику наши победные предметы.
-      if (doc && this.pAlly(otherPlayer) < 0.3 && (wantedPlayer === this.id ? this.myItemCount(v) > 0 : this.pAlly(wantedPlayer) > 0.8 && this.expectedItems(wantedPlayer, this.myOrg, v) >= 0.6)) return { type: 'playProfession' };
+      // Врач — сильная профессия; играем, когда теряем ценное.
+      // Автор (партия 27): как Священник, но после поражения — если проигравший теряет ценное
+      // (любой победный предмет, Сумку или боевой предмет).
+      const lossValuable = wantedPlayer === this.id
+        ? v.me!.hand.some((x) => this.isValuable(x.id))
+        : this.pAlly(wantedPlayer) > 0.8 && (this.items.expected(wantedPlayer, (x) => this.isValuable(x)) >= 0.5 || this.hand(v, wantedPlayer) >= 4);
+      if (doc && this.pAlly(otherPlayer) < 0.3 && lossValuable) return { type: 'playProfession' };
       return { type: 'ok' };
     }
 

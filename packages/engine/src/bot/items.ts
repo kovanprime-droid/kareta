@@ -26,6 +26,11 @@ export class ItemTracker {
     this.list(pid).push({ id, p: 1 });
   }
 
+  /** Игрок, возможно, получил карту (с вероятностью p). */
+  gainedMaybe(pid: PlayerId, id: string, p: number): void {
+    this.list(pid).push({ id, p });
+  }
+
   /** Игрок отдал неизвестную карту; handBefore — сколько у него было карт. */
   lostUnknown(pid: PlayerId, handBefore: number, times = 1): void {
     const n = Math.max(1, handBefore);
