@@ -1528,8 +1528,14 @@ export class Bot {
     const c = this.combat;
     const winner = c ? (c.att === this.id ? c.def : c.att) : null;
     if (!winner) return { type: 'choose', value: false };
-    // Противнику — отдать Завещание (ничего о себе не раскрыть), союзнику — незачем.
-    return { type: 'choose', value: this.pAlly(winner) < 0.6 };
+    // Союзнику — незачем. Противник только смотрит принадлежность — Завещание не отдаём (автор).
+    if (this.pAlly(winner) >= 0.6) return { type: 'choose', value: false };
+    const choice = (v.prompt?.public as any)?.choice;
+    if (choice !== 'luggage') return { type: 'choose', value: false };
+    // Забирает из багажа — отдаём Завещание, только если в руке есть что-то ценнее него (победные, Сумки, боевые).
+    const willV = this.value('will', this.myOrg, v);
+    const worth = v.me!.hand.filter((c) => c.id !== 'will').some((c) => Math.max(this.value(c.id, this.myOrg, v), this.value(c.id, other(this.myOrg), v)) > willV);
+    return { type: 'choose', value: worth };
   }
 
   private loserOrPriest(v: PlayerView, pub: any): PlayerId | null {
