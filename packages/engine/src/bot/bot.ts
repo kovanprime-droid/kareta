@@ -892,6 +892,9 @@ export class Bot {
       // сбросить плохое противнику — важнее слабой атаки; атака — предпоследнее, пропуск — последнее.
       tr.score = Math.max(tr.score, atk.score + 0.1, 0.6);
     } else if (tr && v.deckCount === 0 && tr.score > -3) tr.score = Math.max(tr.score, 0.6);
+    // Пропуск — последний приоритет (автор): не вредный обмен с уверенным союзником лучше пропуска
+    // и в середине игры (партия 24: Бета и Альфа пропускали ход, держа карты для союзника).
+    else if (tr && tr.score > -3 && tr.a.type === 'trade' && this.pAlly(tr.a.partner) > 0.85) tr.score = Math.max(tr.score, 0.55);
     if (tr) options.push(tr);
     if (atk) options.push(atk);
     options.sort((x, y) => y.score - x.score);
