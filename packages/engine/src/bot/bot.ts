@@ -1029,7 +1029,8 @@ export class Bot {
       return 0;
     }
     if (id === 'chaplet') return this.theirProfWeak(v, p) ? 13 : 0;
-    if (id === 'coat') return this.myProfWeak(v) ? 12 : 0;
+    // Куртка: сменить свою; своя в порядке — отдать союзнику с отработанной, пусть сменит он (автор).
+    if (id === 'coat') return this.myProfWeak(v) ? 12 : this.theirProfWeak(v, p) ? 11 : 0;
     return 0;
   }
 
