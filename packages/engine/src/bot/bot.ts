@@ -1163,6 +1163,8 @@ export class Bot {
       if (last !== undefined && v.turnNumber - last < 2) s -= 1;
       // «Хранитель» (автор, партия 20): Великий мастер почти не нападает — он держит чужие победные предметы под защитой.
       if (this.myProf(v) === 'grand_master') s -= 2;
+      // Автор: в начале, пока никто никого не знает, атаки ради ничьей нужны; потом — без уверенности не атакуем.
+      if (v.deckCount > 0 && pWin < 0.6 && this.b!.bestTeam().p >= 0.6) s = Math.min(s, 0.3);
       if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s, pWin };
     }
     return best;
