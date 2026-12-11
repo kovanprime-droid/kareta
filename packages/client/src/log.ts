@@ -48,7 +48,12 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'tradeRefused': return e.reason === 'noLegalCard' ? `${p(e.to)} нечем ответить, обмен не состоялся` : `${p(e.to)} отказывается от обмена`;
     case 'diplomatMiss': return `Дипломат не угадал: у ${p(e.player)} нет названного предмета`;
     case 'tradeDone': return `Обмен ${p(e.from)} ↔ ${p(e.to)} состоялся${e.reseller ? ` (вмешался ${p(e.reseller)})` : ''}${e.silent ? ' (молча)' : ''}`;
-    case 'tradeEffect': return `🃏 ${p(e.player)} сыграл(а) «${logCard(e.card)}»${e.viaMirror ? ' через Зеркало' : ''}`;
+    case 'tradeEffect': {
+      const isBag = e.card === 'bag_a' || e.card === 'bag_b' || e.card === 'bag_blank';
+      // Партия 24: срабатывание Зеркала было незаметно — пишем явно, что произошло.
+      if (e.viaMirror) return `🪞 ${p(e.player)}: Зеркало копирует «${logCard(e.card)}»${isBag ? ' — берёт карту из багажа' : ''}`;
+      return `🃏 ${p(e.player)} сыграл(а) «${logCard(e.card)}»${isBag ? ' — берёт карту из багажа' : ''}`;
+    }
     case 'sextantDone': return `Секстант: все передали по предмету ${e.dir === 1 ? 'по часовой стрелке' : 'против часовой стрелки'}`;
     case 'attack': return `⚔ ${p(e.attacker)} атакует ${p(e.defender)}${e.quiet ? ' (Есть чё?)' : ''}`;
     case 'quietFull': return `${p(e.player)}: «Полный бой!»`;

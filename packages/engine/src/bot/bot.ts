@@ -54,6 +54,7 @@ export function setDeclareTemper(x: number): void {
 /** Называть ли при объявлении предметы, виденные у союзников. */
 const ALLY_ITEMS = false;
 
+const TRIO = new Set(['priest', 'doctor', 'poison_mixer']);
 const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
 const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
 const COMBAT_ITEMS = new Set(['shotgun', 'weather_vane', 'net', 'rum', 'poison_ring', 'dagger', 'gloves', 'whip', 'throwing_knives']);
@@ -61,7 +62,7 @@ const OWN_TURN = new Set(['unemployed', 'bureaucrat', 'thief', 'parliamentarian'
 /** Насколько профессия полезна в руках (для Безработного, Талмуда и т.п.). */
 const PROF_RANK: Record<string, number> = {
   poison_mixer: 9,
-  doctor: 7,
+  doctor: 8, // Великая троица: Священник, Врач, Знаток ядов (автор)
   spy: 8,
   thug: 6,
   grand_master: 6,
@@ -70,7 +71,7 @@ const PROF_RANK: Record<string, number> = {
   hypnotist: 6,
   leader: 5,
   illusionist: 5,
-  priest: 5,
+  priest: 8,
   thief: 6,
   clairvoyant: 5,
   revolutionary: 4,
@@ -527,8 +528,9 @@ export class Bot {
         return -4;
       case 'broken_mirror':
         return -3.5;
+      // Замок: от него почти не избавиться — большую часть игры худшая карта; в эндшпиле хуже Коррозия и Жемчужина (автор, партия 24).
       case 'lock':
-        return -2;
+        return deck > 8 ? -7 : -3;
       default:
         return 0.5;
     }
@@ -737,9 +739,12 @@ export class Bot {
   /** Лучшее объявление победы и вероятность, что оно верное. */
   /** Порог уверенности для объявления. Вчетвером (двое на двое) вариантов состава мало, ложных «стай» не бывает —
    * можно чуть смелее; прогоны: 0 ошибок на 30 партиях вчетвером при 0.92, а при 5+ игроках нужен 0.95. */
-  private declareNeed(v: PlayerView): number {
+  private declareNeed(v: PlayerView, plan?: { action: Action } | null): number {
     const c = this.opts.declareConfidence;
-    return v.players.length <= 4 ? Math.min(c, 0.92) : c;
+    const need = v.players.length <= 4 ? Math.min(c, 0.92) : c;
+    // Союзник известен только по поведению (без проверки) — требуем больше уверенности: поступки бывают случайными.
+    const allies: PlayerId[] = (plan?.action as any)?.allies ?? [];
+    return allies.length && allies.some((p) => !this.hardKnown(p)) ? Math.max(need, 0.95) : need;
   }
 
   private declarePlan(v: PlayerView): { action: Action; p: number } | null {
@@ -877,7 +882,7 @@ export class Bot {
     // Объявление победы.
     if (main.includes('declare')) {
       const plan = this.declarePlan(v);
-      if (plan && plan.p >= this.declareNeed(v)) return plan.action;
+      if (plan && plan.p >= this.declareNeed(v, plan)) return plan.action;
     }
 
     const options: { a: Action; score: number }[] = [];
@@ -894,7 +899,11 @@ export class Bot {
     } else if (tr && v.deckCount === 0 && tr.score > -3) tr.score = Math.max(tr.score, 0.6);
     // Пропуск — последний приоритет (автор): не вредный обмен с уверенным союзником лучше пропуска
     // и в середине игры (партия 24: Бета и Альфа пропускали ход, держа карты для союзника).
-    else if (tr && tr.score > -3 && tr.a.type === 'trade' && this.pAlly(tr.a.partner) > 0.85) tr.score = Math.max(tr.score, 0.55);
+    // Отдать плохую карту уверенному противнику — тоже лучше пропуска.
+    else if (tr && this.safeTrade(tr, v)) tr.score = Math.max(tr.score, 0.55);
+    // Автор (партия 24): без уверенного перевеса не атакуем ради ничьей/карты — её можно взять обменом.
+    // Не вредный обмен тогда важнее; пропуск — всё равно последний.
+    if (tr && atk && v.deckCount > 0 && atk.pWin < 0.6 && this.safeTrade(tr, v)) tr.score = Math.max(tr.score, atk.score + 0.1);
     if (tr) options.push(tr);
     if (atk) options.push(atk);
     options.sort((x, y) => y.score - x.score);
@@ -909,6 +918,15 @@ export class Bot {
       return a;
     }
     return main.includes('pass') ? { type: 'pass' } : { type: 'endTurn' };
+  }
+
+  /** Не вредный обмен: с уверенным союзником или плохая карта уверенному противнику (автор: лучше пропуска и слабой атаки). */
+  private safeTrade(tr: { a: Action; score: number }, v: PlayerView): boolean {
+    if (tr.a.type !== 'trade' || tr.score <= -3) return false;
+    const a = tr.a;
+    const pA = this.pAlly(a.partner);
+    const id = v.me!.hand.find((c) => c.uid === a.uid)?.id ?? '';
+    return pA > 0.85 || (pA < 0.15 && BAD.has(id));
   }
 
   private ownTurnProfession(v: PlayerView, step: string): Action | null {
@@ -995,7 +1013,7 @@ export class Bot {
     const need = this.b!.pMinority() > 0.5 ? 2 : 3;
     if (this.myItemCount(v) < need) return false;
     const plan = this.declarePlan(v);
-    return !!plan && plan.p < this.declareNeed(v);
+    return !!plan && plan.p < this.declareNeed(v, plan);
   }
 
   /** Руку игрока видел недавно — Грамота сейчас ничего нового не даст. */
@@ -1066,7 +1084,9 @@ export class Bot {
         // Сам атаковать не уверен — боевые предметы отдаю союзнику, который атакует (автор, партия 14).
         if (COMBAT_ITEMS.has(c.id) && pA > 0.85 && myAttack < 1 && this.isAttacker(p, v)) s += 3;
         // Талмуд: закрыть свою использованную сильную профессию, поменявшись с союзником.
-        if (c.id === 'tome' && pA > 0.85 && this.usedStrong(v)) s += 6;
+        // Великая троица в команде должна работать (автор): использовал — Талмудом отдаю её союзнику свежей.
+        if (c.id === 'tome' && pA > 0.85 && this.usedStrong(v)) s += TRIO.has(this.myProf(v) ?? '') ? 9 : 6;
+        else if (c.id === 'tome' && pA > 0.85 && this.theirUsedStrong(v, p) && !this.usedStrong(v)) s += TRIO.has(this.theirProf(p, v) ?? '') ? 7 : 4;
         // Противник скорее откажет.
         const pAccept = BAD.has(c.id) ? 1 : Math.max(0.15, pA + 0.3 * (1 - pA) - 0.25 * refused);
         s = s * pAccept;
@@ -1095,15 +1115,25 @@ export class Bot {
     return best;
   }
 
-  private bestAttack(v: PlayerView): { a: Action; score: number } | null {
-    let best: { a: Action; score: number } | null = null;
+  private bestAttack(v: PlayerView): { a: Action; score: number; pWin: number } | null {
+    let best: { a: Action; score: number; pWin: number } | null = null;
     const mine = this.myItemCount(v);
     for (const p of this.others(v)) {
       const pA = this.pAlly(p);
       if (pA > 0.6) continue;
       const est = this.combatEstimate(this.id, p, v);
       // Известные боевые предметы и профессия защищающегося (Перчатки, Великий мастер и т.п.) — автор.
-      const margin = est.att + this.myBoost('att', v) - est.def - this.theirBoost(p, 'def', v) - 0.3;
+      // Известные предметы поддержки (автор: помнить, где лежит боёвка): Метательные ножи — за атаку, Хлыст — за защиту,
+      // Сети — против чужой поддержки; вес — вероятность, что игрок встанет на эту сторону.
+      let sup = 0;
+      for (const q of this.others(v)) {
+        if (q === p) continue;
+        const has = (id: string) => Math.min(1, this.items.expected(q, (x) => x === id));
+        const onAtt = this.pAlly(q) * (1 - this.b!.pSame(q, p));
+        const onDef = this.b!.pSame(q, p) * (1 - this.pAlly(q));
+        sup += onAtt * (has('throwing_knives') + has('net')) - onDef * (has('whip') + has('net'));
+      }
+      const margin = est.att + this.myBoost('att', v) + sup - est.def - this.theirBoost(p, 'def', v) - 0.3;
       // Исходы: ничья вероятна при равных силах (1 на 1 без карт — ничья, атакующий добирает карту).
       let pTie = 0.65 * Math.exp(-margin * margin * 1.5);
       let pWin = (1 - pTie) / (1 + Math.exp(-1.8 * margin));
@@ -1133,7 +1163,7 @@ export class Bot {
       if (last !== undefined && v.turnNumber - last < 2) s -= 1;
       // «Хранитель» (автор, партия 20): Великий мастер почти не нападает — он держит чужие победные предметы под защитой.
       if (this.myProf(v) === 'grand_master') s -= 2;
-      if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s };
+      if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s, pWin };
     }
     return best;
   }
