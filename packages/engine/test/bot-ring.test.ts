@@ -1,23 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { getPlayerView } from '../src/view';
 import { Bot } from '../src/bot/bot';
-import { P, attack, scenario, uid } from './helpers';
+import { P, act, attack, scenario, uid } from './helpers';
 
-describe('Бот: защита против известного Кольца с ядом', () => {
-  it('при ничьей защищающийся играет Перчатки, если у атакующего видели Кольцо (партия 21)', () => {
-    let s = scenario({ players: [{ hand: ['poison_ring'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
-    // Атакующий уже показывал Кольцо в прошлой стычке.
-    s.log.push({ n: s.log.length, turn: s.turnNumber, type: 'combatItem', player: P(0), card: 'poison_ring', target: null } as any);
+describe('Бот: стычки и Монокль (автор, партия 21)', () => {
+  it('при ничьей защищающийся играет Перчатки: стараемся победить и в защите', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
     s = attack(s, P(0), P(1));
     expect((s.prompt!.public as any).totals).toEqual({ att: 1, def: 1 });
     const a: any = new Bot(P(1), {}).decide(getPlayerView(s, P(1)));
     expect(a).toMatchObject({ type: 'playItem', uid: uid(s, P(1), 'gloves') });
   });
 
-  it('без сведений о Кольце ничью защищающийся не трогает', () => {
-    let s = scenario({ players: [{ hand: ['poison_ring'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+  it('с Кольцом с ядом в руке защищающийся ничью не трогает — заберёт её Кольцом', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['gloves', 'poison_ring'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
     s = attack(s, P(0), P(1));
     const a: any = new Bot(P(1), {}).decide(getPlayerView(s, P(1)));
     expect(a).toMatchObject({ type: 'ok' });
+  });
+
+  it('Монокль: бот предлагает его на проверку, отказ — маркер обмана', () => {
+    let s = scenario({ players: [{ hand: ['monocle', 'hammer', 'rum'], prof: 'doctor' }, { hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['net'] }] });
+    const bot = new Bot(P(0), {});
+    const a: any = bot.decide(getPlayerView(s, P(0)));
+    expect(a).toMatchObject({ type: 'trade', uid: uid(s, P(0), 'monocle') });
+    s = act(s, P(0), a);
+    s = act(s, a.partner, { type: 'refuse' });
+    bot.decide(getPlayerView(s, P(0)));
+    expect(bot.pAlly(a.partner)).toBeLessThan(0.05);
   });
 });

@@ -25,6 +25,7 @@ export const EV: Record<string, number> = {
   bagSeen: 1.8,
   // Автор: отказ в обмене — не показатель (хороший обмен примут и от противника).
   tradeRefused: 1,
+  monocleRefused: 0.03,
   badAnswer: 0.85,
   // Прогоны показали: выбор карты для передачи — шумный сигнал (часто его диктуют правила), поэтому слабый.
   gaveMyItem: 1.3,
@@ -119,6 +120,7 @@ export class Bot {
   private deckSeen: string[] | null = null;
   /** Сколько раз кто отказал боту в обмене. */
   private refusals = new Map<PlayerId, number>();
+  private monocleRefused = new Set<PlayerId>();
   /** Чтобы не повторять одно и то же: кому что предлагал. */
   private offered = new Map<string, number>();
   private lastAttackTurn = new Map<PlayerId, number>();
@@ -229,6 +231,11 @@ export class Bot {
         break;
       case 'tradeRefused':
         this.trade = null;
+        // Отказ взять мой Монокль — однозначный маркер обмана (автор): союзнику скрывать нечего.
+        if (e.from === me && e.reason === 'refused' && this.myTradeCard?.id === 'monocle' && this.myTradeCard.partner === P(e.to)) {
+          this.monocleRefused.add(P(e.to));
+          b.sameTeam(me, P(e.to), EV.monocleRefused);
+        }
         this.myTradeCard = null;
         if (e.from === me) this.refusals.set(P(e.to), (this.refusals.get(P(e.to)) ?? 0) + 1);
         if (e.to !== me) b.sameTeam(P(e.from), P(e.to), EV.tradeRefused);
@@ -1066,6 +1073,14 @@ export class Bot {
         if (pA > 0.85 && !BAD.has(c.id) && raw > -3 && (!bestAlly || s > bestAlly.score)) bestAlly = { a: { type: 'trade', partner: p, uid: c.uid }, score: s };
       }
     }
+    // Монокль — проверить потенциального союзника, важнее любого другого обмена (автор, партия 21).
+    const mono = hand.find((c) => c.id === 'monocle');
+    if (mono) {
+      const cand = this.others(v)
+        .filter((p) => !this.hardKnown(p) && !this.monocleRefused.has(p) && (this.offered.get(`${p}:monocle`) ?? 0) < 2)
+        .sort((a, b) => this.pAlly(b) - this.pAlly(a))[0];
+      if (cand) return { a: { type: 'trade', partner: cand, uid: mono.uid }, score: Math.max(best?.score ?? 0, 2) };
+    }
     // Правило автора: обмен с союзником важнее, чем сбросить плохую карту противнику.
     if (bestAlly && best && best !== bestAlly && bestAlly.score > -2) {
       const b = best.a as Extract<Action, { type: 'trade' }>;
@@ -1320,14 +1335,14 @@ export class Bot {
     }
 
     // Окно стычки: играем, только если наша сторона не выигрывает (берём самое дешёвое средство).
-    // Ничья для защиты не спасает, если у атакующего известное Кольцо с ядом: он выиграет её после стычки,
-    // а Перчатки и прочее тогда уже не сыграть (партия 21: Гамма держал Перчатки, Слав дважды взял ничью Кольцом).
-    const ringVsDef = want === 'def' && theirT === mineT && !forced && this.items.expected(c.attacker, (x) => x === 'poison_ring') >= 0.5;
-    const losing = want === 'def' ? theirT > mineT || ringVsDef : theirT >= mineT;
+    // Стараемся победить и в защите (автор): ничья защищающемуся ничего не даёт, а победа в защите — лучший исход
+    // (противник потратил ход и проиграл, а победитель смотрит карту или багаж). К тому же ничью может забрать
+    // Кольцо с ядом атакующего (партия 21: Гамма держал Перчатки, Слав дважды взял ничью Кольцом).
+    const losing = theirT >= mineT;
     if (!losing || forced === wantedPlayer) return { type: 'ok' };
     // Кольцо с ядом спасёт ничью позже: если я главный и с Кольцом, а сейчас ничья — ждём.
     if (t.att === t.def && (role === 'att' || role === 'def') && v.me!.hand.some((x) => x.id === 'poison_ring')) return { type: 'ok' };
-    const deficit = theirT - mineT + (want === 'att' || ringVsDef ? 1 : 0);
+    const deficit = theirT - mineT + 1;
     // Бои разыгрываем с минимальными затратами (автор): если у нашего главного бойца известно Кольцо с ядом
     // (а сейчас ничья) или своя прибавка закрывает разрыв — ничего не играю, пусть играет он.
     if (wantedPlayer !== this.id) {
