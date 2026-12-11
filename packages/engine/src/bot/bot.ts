@@ -294,10 +294,13 @@ export class Bot {
         if (e.card === 'monocle') this.markSeen(P(e.player), P(e.target));
         if (e.card === 'bag_blank' && e.player !== me && e.target !== me) b.sameTeam(P(e.player), P(e.target), EV.bagSeen);
         if (e.card === 'tome' || e.card === 'brick' || e.card === 'coat' || e.card === 'chaplet') {
-          this.usedProf.delete(P(e.player));
-          this.usedProf.delete(P(e.target));
-          this.profKnown.delete(P(e.player));
-          this.profKnown.delete(P(e.target));
+          // Чётки меняют профессию только партнёру, Куртка — только сыгравшему, Талмуд и Кирпич — обоим.
+          const changed = e.card === 'chaplet' ? [e.target] : e.card === 'coat' ? [e.player] : [e.player, e.target];
+          for (const x of changed) {
+            if (!x) continue;
+            this.usedProf.delete(P(x));
+            this.profKnown.delete(P(x));
+          }
         }
         // Обменное свойство раскрывает карту: она теперь у получателя.
         if (e.target !== me && e.card !== 'bag_blank') this.items.gained(P(e.target), e.card as string);
@@ -1012,6 +1015,24 @@ export class Bot {
     return p.professionRevealed && !!p.profession && profDef(p.profession).oncePerGame && (PROF_RANK[p.profession] ?? 0) >= 5 && this.usedProf.has(t);
   }
 
+  /**
+   * Бонус карте смены профессии (Чётки, Талмуд, Куртка) в обмене с уверенным союзником:
+   * у кого-то из нас отработанная или слабая профессия (автор, партия 27).
+   * Талмуд — первым, если речь о Великой троице: она вернётся в команду свежей.
+   */
+  private profFixBonus(id: string, p: PlayerId, v: PlayerView): number {
+    if (this.pAlly(p) <= 0.85) return 0;
+    const trio = (x: string | null) => TRIO.has(x ?? '');
+    if (id === 'tome') {
+      if (this.usedStrong(v)) return trio(this.myProf(v)) ? 14 : 12;
+      if (this.theirUsedStrong(v, p)) return trio(this.theirProf(p, v)) ? 14 : 12;
+      return 0;
+    }
+    if (id === 'chaplet') return this.theirProfWeak(v, p) ? 13 : 0;
+    if (id === 'coat') return this.myProfWeak(v) ? 12 : 0;
+    return 0;
+  }
+
   /** Моя профессия слабая или уже использована (её стоит сменить). */
   private myProfWeak(v: PlayerView): boolean {
     const p = v.me!.profession;
@@ -1069,6 +1090,7 @@ export class Bot {
     let best: { a: Action; score: number } | null = null;
     // Лучший обмен с уверенным союзником картой, которую ему не вредно получить.
     let bestAlly: { a: Action; score: number } | null = null;
+    const hasBag = v.deckCount > 0 && hand.some((c) => BAGS[c.id]);
     for (const p of this.others(v)) {
       const pA = this.pAlly(p);
       const refused = this.refusals.get(p) ?? 0;
@@ -1092,10 +1114,12 @@ export class Bot {
           }
         }
         // Куртка: сменить свою слабую или использованную профессию; Чётки — помочь в этом союзнику.
-        if (c.id === 'coat' && this.myProfWeak(v)) s += 4;
+        // Есть Сумка — сначала Сумка; нет — смена профессии важнее прочих обменов (автор, партия 27).
+        const fix = this.profFixBonus(c.id, p, v);
+        if (fix > 0) s += hasBag ? 4 : fix;
+        else if (c.id === 'coat' && this.myProfWeak(v)) s += 4;
         // Своя профессия хорошая — Куртку можно передать союзнику (свою не меняю), пусть он сменит свою.
         else if (c.id === 'coat' && pA > 0.85) s += 3;
-        if (c.id === 'chaplet' && pA > 0.85 && this.theirProfWeak(v, p)) s += 4;
         // Ожидаемый ответ: союзник с одним своим предметом может прислать его мне.
         // Собирающий просит предметы у союзников (предлагает им ненужную карту).
         if (col === this.id && pA > 0.85 && !VICTORY[c.id] && this.value(c.id, this.myOrg, v) < 3)
@@ -1110,8 +1134,6 @@ export class Bot {
         if (COMBAT_ITEMS.has(c.id) && pA > 0.85 && myAttack < 1 && this.isAttacker(p, v)) s += 3;
         // Талмуд: закрыть свою использованную сильную профессию, поменявшись с союзником.
         // Великая троица в команде должна работать (автор): использовал — Талмудом отдаю её союзнику свежей.
-        if (c.id === 'tome' && pA > 0.85 && this.usedStrong(v)) s += TRIO.has(this.myProf(v) ?? '') ? 9 : 6;
-        else if (c.id === 'tome' && pA > 0.85 && this.theirUsedStrong(v, p) && !this.usedStrong(v)) s += TRIO.has(this.theirProf(p, v) ?? '') ? 7 : 4;
         // Противник скорее откажет.
         const pAccept = BAD.has(c.id) ? 1 : Math.max(0.15, pA + 0.3 * (1 - pA) - 0.25 * refused);
         s = s * pAccept;
@@ -1212,6 +1234,7 @@ export class Bot {
     void mine;
     // Ответ: самые выгодные для команды карты.
     // Взятку союзнику в ответ не отдаём совсем (решение автора от 10.12).
+    const hasBag = v.deckCount > 0 && legal.some((uid) => BAGS[handById.get(uid)!.id]);
     const scored = legal
       .filter((uid) => !(handById.get(uid)!.id === 'bribe' && pA > 0.5))
       .map((uid) => {
@@ -1227,6 +1250,8 @@ export class Bot {
         if (BAGS[c.id] && v.deckCount > 0 && pA > 0.85) s += 8;
         // Связка Сумка + Зеркало (автор, партия 17): союзник даёт Сумку, отвечаю Зеркалом — и сам добираю по её свойству.
         if (c.id === 'mirror' && BAGS[offered.id] && v.deckCount > 1 && pA > 0.85) s += 9;
+        // Нет Сумки для ответа — в приоритете смена профессии (автор, партия 27).
+        if (!hasBag) s += this.profFixBonus(c.id, from, v);
         return { uid, s };
       })
       .sort((a, b) => b.s - a.s);
