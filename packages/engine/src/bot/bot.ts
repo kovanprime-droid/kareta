@@ -1,6 +1,6 @@
 // Бот: играет за одно место, видит только PlayerView своего игрока (то же, что видел бы человек),
 // отвечает теми же действиями, что и люди. Никакой скрытой информации о чужих руках и командах.
-import { BAGS, LUGGAGE, profDef, TRADE_EFFECT, VICTORY } from '../data';
+import { BAGS, LUGGAGE, MUST_ACCEPT, profDef, TRADE_EFFECT, VICTORY } from '../data';
 import type { Action, LogEntry, Org, PlayerId } from '../types';
 import type { PlayerView } from '../view';
 import { Beliefs, other } from './beliefs';
@@ -875,8 +875,32 @@ export class Bot {
     const pr = v.prompt;
     if (!pr || !pr.mine || !v.me || v.status !== 'playing') return null;
     const priv: any = pr.private ?? {};
-    // Подражатель: выбранную копию бот не держит.
-    if (v.me.profession.imitator?.pending) return { type: 'imitateCancel' };
+    // Подражатель (автор): копирую открытую сильную неотработанную профессию уверенного противника,
+    // если её можно сыграть прямо сейчас. Копию играю сразу; если решение другое — отменяю копию.
+    if (v.me.profession.imitator?.pending) {
+      const a = this.decideMain(v, pr, priv);
+      const isProf = a && (a.type === 'playProfession' || (a.type === 'trade' && ((a as any).diplomat !== undefined || (a as any).marauder)));
+      return isProf ? a : { type: 'imitateCancel' };
+    }
+    if (Array.isArray(priv.imitate)) {
+      const key = `${v.turnNumber}:${pr.kind}:${(pr.public as any)?.window ?? ''}`;
+      if (this.imitTried !== key) {
+        const t = (priv.imitate as PlayerId[]).find((x) => {
+          const pl = v.players.find((q) => q.id === x)!;
+          return this.pAlly(x) < 0.1 && (PROF_RANK[pl.profession ?? ''] ?? 0) >= 6 && !this.usedProf.has(x);
+        });
+        if (t) {
+          this.imitTried = key;
+          return { type: 'imitate', target: t };
+        }
+      }
+    }
+    return this.decideMain(v, pr, priv);
+  }
+
+  private imitTried = '';
+
+  private decideMain(v: PlayerView, pr: NonNullable<PlayerView['prompt']>, priv: any): Action | null {
     switch (pr.kind) {
       case 'turn':
         return this.onTurn(v, priv);
@@ -974,11 +998,18 @@ export class Bot {
     if (tr && atk && v.deckCount > 0 && atk.pWin < 0.6 && this.safeTrade(tr, v)) tr.score = Math.max(tr.score, atk.score + 0.1);
     if (tr) options.push(tr);
     if (atk) options.push(atk);
+    if (main.includes('trade')) {
+      const pt = this.profTrade(v);
+      if (pt) options.push(pt);
+    }
     options.sort((x, y) => y.score - x.score);
     if (options.length && options[0].score > 0.5) {
       const a = options[0].a;
       if (a.type === 'trade') {
         const c = v.me!.hand.find((x) => x.uid === a.uid)!;
+        // Мародёр (автор): отдаю противнику карту, которую обязаны принять, — пусть отдаст две.
+        if (this.myProf(v) === 'marauder' && !a.diplomat && MUST_ACCEPT.has(c.id) && this.pAlly(a.partner) < 0.15 && this.hand(v, a.partner) >= 2)
+          (a as any).marauder = true;
         this.myTradeCard = { id: c.id, partner: a.partner };
         const k = `${a.partner}:${c.id}`;
         this.offered.set(k, (this.offered.get(k) ?? 0) + 1);
@@ -1128,6 +1159,45 @@ export class Bot {
     const worth = (id: string) => (['tome', 'chaplet', 'coat', 'compass', 'sextant', 'mirror'].includes(id) ? 5 : 1);
     fx.sort((a, b) => worth(b.id) - worth(a.id));
     return { uid: (fx[0] ?? cards[0]).uid, mode: 'forbid' };
+  }
+
+  /**
+   * Дипломат и Мародёр в своём ходу (автор).
+   * Дипломат: предмет, который бот точно видел у уверенного противника; приоритет — боёвка,
+   * потом Сумка, Куртка, Чётки, потом победные предметы. Мародёр: собираю победу, у союзника два наших предмета.
+   */
+  private profTrade(v: PlayerView): { a: Action; score: number } | null {
+    const prof = this.myProf(v);
+    if (prof !== 'diplomat' && prof !== 'marauder') return null;
+    const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && c.id !== 'bribe');
+    if (!hand.length) return null;
+    const own = (id: string) => this.value(id, this.myOrg, v) + 0.5 * this.value(id, other(this.myOrg), v) - (BAD.has(id) ? 5 : 0);
+    if (prof === 'diplomat') {
+      const tiers: [string[], number][] = [
+        [[...COMBAT_ITEMS], 3.5],
+        [['bag_a', 'bag_b', 'coat', 'chaplet'], 3],
+        [['victory_a', 'victory_b'], 2.5],
+      ];
+      const give = [...hand].sort((a, b) => own(a.id) - own(b.id))[0];
+      for (const [ids, score] of tiers) {
+        for (const p of this.others(v)) {
+          if (this.pAlly(p) >= 0.15) continue;
+          const id = ids.find((x) => this.items.expected(p, (y) => y === x) >= 0.9);
+          // Обмен с Дипломатом — это ещё и сброс моей худшей карты противнику.
+          if (id) return { a: { type: 'trade', partner: p, uid: give.uid, diplomat: id } as Action, score: score + Math.max(0, this.giveScore(give.id, p, v)) };
+        }
+      }
+      return null;
+    }
+    // Мародёр: союзник с двумя нашими предметами, а собираю я.
+    if (this.collector(v) !== this.id) return null;
+    for (const p of this.others(v)) {
+      if (this.pAlly(p) <= 0.85) continue;
+      if (this.items.expected(p, (x) => VICTORY[x] === this.myOrg) < 1.6) continue;
+      const give = [...hand].filter((c) => !BAD.has(c.id) && VICTORY[c.id] !== this.myOrg).sort((a, b) => own(a.id) - own(b.id))[0];
+      if (give) return { a: { type: 'trade', partner: p, uid: give.uid, marauder: true } as Action, score: 4 };
+    }
+    return null;
   }
 
   /** Перекупщик: добавляю свою самую плохую для нас карту (она уйдёт противнику). */
