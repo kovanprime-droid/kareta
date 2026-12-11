@@ -23,6 +23,12 @@ export const EV: Record<string, number> = {
   tradeDone: 1.15,
   // Видно, что X отдал Сумку Y: Сумку отдают союзнику (автор).
   bagSeen: 1.8,
+  // Автор (партия 28): один из пары смотрел другого, и они меняются Сумкой — 1–2 обмена достаточно.
+  bagAfterSeen: 6,
+  // Автор: обмен начали с предложения Сумки — почти 100% союз.
+  bagOffered: 12,
+  // Автор (партия 28): отказ от Монокля в начале, «от неизвестно кого», — нормален.
+  monocleRefusedEarly: 0.7,
   // Автор: отказ в обмене — не показатель (хороший обмен примут и от противника).
   tradeRefused: 1,
   monocleRefused: 0.03,
@@ -125,12 +131,18 @@ export class Bot {
   private deckPool: string[] | null = null;
   private pendingReturns: string[] = [];
   private monocleRefused = new Set<PlayerId>();
+  /** Кому бот уже показал себя союзником (поддержал, отдал Сумку или свой предмет). */
+  private shownTo = new Set<PlayerId>();
+  /** Кто смотрел кого (принадлежность или руку): Монокль, Шпион, Грамота, победа в стычке. */
+  private looked = new Set<string>();
+  private lastOffer: { from: PlayerId; to: PlayerId } | null = null;
   /** Чтобы не повторять одно и то же: кому что предлагал. */
   private offered = new Map<string, number>();
   private lastAttackTurn = new Map<PlayerId, number>();
   /** Кто чью принадлежность мог видеть (Шпион, Монокль, информация после победы, лог подсмотров). */
   private seen = new Map<PlayerId, Set<PlayerId>>();
   private markSeen(a: PlayerId, b: PlayerId): void {
+    this.looked.add(a + '|' + b);
     if (!this.seen.has(a)) this.seen.set(a, new Set());
     this.seen.get(a)!.add(b);
   }
@@ -238,7 +250,10 @@ export class Bot {
         const pl = P(e.player);
         const mine = e.side === 'att' ? c.att : c.def;
         const theirs = e.side === 'att' ? c.def : c.att;
-        if (pl === me) break;
+        if (pl === me) {
+          this.shownTo.add(mine);
+          break;
+        }
         b.sameTeam(pl, mine, EV.support, true);
         b.sameTeam(pl, theirs, EV.supportAgainst, true);
         break;
@@ -247,14 +262,18 @@ export class Bot {
         break;
       case 'tradeOffer':
         this.trade = { from: P(e.from), to: P(e.to) };
+        this.lastOffer = { from: P(e.from), to: P(e.to) };
         if (e.from !== me && e.to !== me) b.sameTeam(P(e.from), P(e.to), EV.tradeOffer);
         break;
       case 'tradeRefused':
         this.trade = null;
         // Отказ взять мой Монокль — однозначный маркер обмана (автор): союзнику скрывать нечего.
         if (e.from === me && e.reason === 'refused' && this.myTradeCard?.id === 'monocle' && this.myTradeCard.partner === P(e.to)) {
-          this.monocleRefused.add(P(e.to));
-          b.sameTeam(me, P(e.to), EV.monocleRefused);
+          // Сильный маркер — только если я уже показал себя ему союзником; иначе отказ «от неизвестно кого» нормален (автор, партия 28).
+          if (this.shownTo.has(P(e.to))) {
+            this.monocleRefused.add(P(e.to));
+            b.sameTeam(me, P(e.to), EV.monocleRefused);
+          } else b.sameTeam(me, P(e.to), EV.monocleRefusedEarly);
         }
         this.myTradeCard = null;
         if (e.from === me) this.refusals.set(P(e.to), (this.refusals.get(P(e.to)) ?? 0) + 1);
@@ -271,7 +290,11 @@ export class Bot {
           const direct = !res && (from === me || to === me);
           if (!direct) this.items.lostUnknown(x, (this.hands.get(x) ?? 3) + 1);
         }
-        if (this.myTradeCard && !res && (from === me || to === me)) this.items.gained(this.myTradeCard.partner, this.myTradeCard.id);
+        if (this.myTradeCard && !res && (from === me || to === me)) {
+          this.items.gained(this.myTradeCard.partner, this.myTradeCard.id);
+          const id = this.myTradeCard.id;
+          if (BAGS[id] || VICTORY[id] === this.myOrg) this.shownTo.add(this.myTradeCard.partner);
+        }
         this.myTradeCard = null;
         this.trade = null;
         break;
@@ -292,7 +315,17 @@ export class Bot {
       case 'tradeEffect':
         if (e.card === 'bag_blank') this.drewFromDeck(P(e.player));
         if (e.card === 'monocle') this.markSeen(P(e.player), P(e.target));
-        if (e.card === 'bag_blank' && e.player !== me && e.target !== me) b.sameTeam(P(e.player), P(e.target), EV.bagSeen);
+        if (e.card === 'privilege') this.looked.add(e.player + '|' + e.target);
+        if (e.card === 'bag_blank' && e.player !== me && e.target !== me) {
+          const x = P(e.player);
+          const y = P(e.target);
+          // Автор (партия 28): обмен начали с Сумки — почти наверняка союз; меняются Сумкой после того,
+          // как один посмотрел другого, — тоже сильный сигнал. Сигналы о Сумке считаются отдельной серией.
+          const offered = this.lastOffer?.from === x && this.lastOffer?.to === y;
+          const looked = this.looked.has(x + '|' + y) || this.looked.has(y + '|' + x);
+          const k = offered ? EV.bagOffered : looked ? EV.bagAfterSeen : EV.bagSeen;
+          b.sameTeam(x, y, k, false, 'bag');
+        }
         if (e.card === 'tome' || e.card === 'brick' || e.card === 'coat' || e.card === 'chaplet') {
           // Чётки меняют профессию только партнёру, Куртка — только сыгравшему, Талмуд и Кирпич — обоим.
           const changed = e.card === 'chaplet' ? [e.target] : e.card === 'coat' ? [e.player] : [e.player, e.target];
@@ -916,7 +949,8 @@ export class Bot {
       const bad = v.me!.hand.find((c) => c.id === 'black_pearl' || c.id === 'lock' || (c.id === 'corrosion' && this.myItemCount(v) > 0));
       if (bad) options.push({ a: { type: 'hammer', uid: bad.uid }, score: 3 });
     }
-    const atk = main.includes('attack') ? this.bestAttack(v) : null;
+    // Автор (партия 28): победа команды ждёт только пустой колоды — бессмысленных атак не делаем, добираем карты.
+    const atk = main.includes('attack') && !this.waitDeck(v) ? this.bestAttack(v) : null;
     const tr = main.includes('trade') ? this.bestTrade(v, atk?.score ?? -Infinity) : null;
     if (tr && atk && v.deckCount === 0 && tr.score > -3 && atk.score < 4) {
       // Колода пуста (автор, партия 14): обмен — отдать союзнику нужное, дать команде сыграть хорошее,
@@ -1055,6 +1089,27 @@ export class Bot {
     return x === 0 || x === 1;
   }
 
+  /**
+   * Победа команды уже собрана или ждёт только пустой колоды: с Сумками нашей организации (они станут предметами,
+   * когда колода опустеет) у нас с уверенными союзниками достаточно предметов (автор, партия 28).
+   * Тогда бессмысленных атак не делаем и не возвращаем предметы в колоду — союзник объявит победу.
+   */
+  private waitDeck(v: PlayerView): boolean {
+    const need = this.b!.pMinority() > 0.5 ? 2 : 3;
+    let items = v.me!.hand.filter((c) => VICTORY[c.id] === this.myOrg).length;
+    let bags = v.me!.hand.filter((c) => BAGS[c.id] === this.myOrg).length;
+    let ally = false;
+    for (const p of this.others(v)) {
+      if (this.pAlly(p) <= 0.85) continue;
+      ally = true;
+      items += this.items.expected(p, (x) => VICTORY[x] === this.myOrg);
+      bags += Math.min(1, this.items.expected(p, (x) => BAGS[x] === this.myOrg));
+    }
+    if (!ally || items + bags < need - 0.3) return false;
+    // Сам готов объявить, но не уверен в составе — атака ради информации осмысленна.
+    return !this.readyButUnsure(v);
+  }
+
   /** У меня хватает своих предметов, но для объявления не хватает уверенности. */
   private readyButUnsure(v: PlayerView): boolean {
     const need = this.b!.pMinority() > 0.5 ? 2 : 3;
@@ -1156,6 +1211,12 @@ export class Bot {
     if (bestAlly && best && best !== bestAlly && bestAlly.score > -2) {
       const b = best.a as Extract<Action, { type: 'trade' }>;
       const bc = hand.find((x) => x.uid === b.uid)!;
+      // Автор (партия 28): плохую карту уверенному противнику — раньше пустого обмена с союзником.
+      // Союзнику — раньше, только если обмен полезный: Сумка, свой предмет, смена профессии.
+      const ba = bestAlly.a as Extract<Action, { type: 'trade' }>;
+      const ac = hand.find((x) => x.uid === ba.uid)!;
+      const useful = (BAGS[ac.id] && v.deckCount > 0) || VICTORY[ac.id] === this.myOrg || this.profFixBonus(ac.id, ba.partner, v) > 0;
+      if (!useful && BAD.has(bc.id) && this.pAlly(b.partner) < 0.15) return best;
       // Оценка — своя, а не от сброса: иначе обмен с союзником перебивает выгодную атаку (партия 12).
       if (this.pAlly(b.partner) <= 0.85 && (BAD.has(bc.id) || best.score - bestAlly.score < 6))
         return { a: bestAlly.a, score: Math.max(bestAlly.score, 1) + 0.5 };
@@ -1498,7 +1559,10 @@ export class Bot {
       illusionist: 2.5, duelist: 3, poison_mixer: 6,
     };
     const candidates: { a: Action; gain: number; cost: number }[] = [];
+    // Победа ждёт пустой колоды: в атаке не играю предметы, которые возвращаются в колоду. Отбиваться — можно (автор).
+    const keepDeck = want === 'att' && this.waitDeck(v);
     for (const o of opts) {
+      if (keepDeck && o.kind === 'item' && RETURNS.has(o.id)) continue;
       let gain = 0;
       let params: any = {};
       switch (o.id) {

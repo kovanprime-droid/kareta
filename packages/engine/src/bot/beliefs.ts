@@ -103,11 +103,11 @@ export class Beliefs {
   }
 
   /** «a и b в одной команде» — свидетельство силы k (k > 1 — за, k < 1 — против). */
-  sameTeam(a: PlayerId, b: PlayerId, k: number, slow = false): void {
+  sameTeam(a: PlayerId, b: PlayerId, k: number, slow = false, tag = ''): void {
     if (a === b || k === 1) return;
     // Повторные сигналы об одной и той же паре сильно связаны между собой (игрок раз за разом
     // поступает по своей догадке) — каждый следующий весит меньше.
-    const key = (a < b ? a + '|' + b : b + '|' + a) + (k > 1 ? '+' : '-') + (slow ? 's' : '');
+    const key = (a < b ? a + '|' + b : b + '|' + a) + (k > 1 ? '+' : '-') + (slow ? 's' : '') + tag;
     const c = this.seen.get(key) ?? 0;
     this.seen.set(key, c + 1);
     // Поддержка (slow) — «в динамике» (автор): одна поддержка ещё не повод доверять (вес 0.45),
