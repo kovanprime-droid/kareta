@@ -24,9 +24,20 @@ describe('Бот: стычки и Монокль (автор, партия 21)',
     const bot = new Bot(P(0), {});
     const a: any = bot.decide(getPlayerView(s, P(0)));
     expect(a).toMatchObject({ type: 'trade', uid: uid(s, P(0), 'monocle') });
+    (bot as any).shownTo.add(a.partner); // уже показал себя ему союзником
     s = act(s, P(0), a);
     s = act(s, a.partner, { type: 'refuse' });
     bot.decide(getPlayerView(s, P(0)));
-    expect(bot.pAlly(a.partner)).toBeLessThan(0.05);
+    expect((bot as any).pAlly(a.partner)).toBeLessThan(0.05);
+  });
+
+  it('Монокль «от неизвестно кого» в начале: отказ — не маркер обмана (автор, партия 28)', () => {
+    let s = scenario({ players: [{ hand: ['monocle', 'hammer', 'rum'], prof: 'doctor' }, { hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['net'] }] });
+    const bot = new Bot(P(0), {});
+    const a: any = bot.decide(getPlayerView(s, P(0)));
+    s = act(s, P(0), a);
+    s = act(s, a.partner, { type: 'refuse' });
+    bot.decide(getPlayerView(s, P(0)));
+    expect((bot as any).pAlly(a.partner)).toBeGreaterThan(0.2);
   });
 });
