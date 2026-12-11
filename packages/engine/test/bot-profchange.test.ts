@@ -31,6 +31,12 @@ describe('Бот: смена отработанной профессии сою�
     expect(bot.decide(getPlayerView(s, P(1)))).toEqual({ type: 'respond', uids: [uid(s, P(1), 'chaplet')] });
   });
 
+  it('нет Чёток, но есть Куртка — в ответ союзнику Куртка', () => {
+    const { s: s0, bot } = setup(['coat', 'mirror', 'whip']);
+    const s = act(s0, P(0), { type: 'trade', partner: P(1), uid: uid(s0, P(0), 'privilege') });
+    expect(bot.decide(getPlayerView(s, P(1)))).toEqual({ type: 'respond', uids: [uid(s, P(1), 'coat')] });
+  });
+
   it('есть Сумка — в ответ союзнику Сумка', () => {
     const { s: s0, bot } = setup(['chaplet', 'bag_b', 'whip']);
     const s = act(s0, P(0), { type: 'trade', partner: P(1), uid: uid(s0, P(0), 'privilege') });
