@@ -336,7 +336,8 @@ describe('Профессии своего хода', () => {
     expect((s.prompt!.private[P(0)] as any).options).toEqual(['doctor', 'thug', 'priest']);
     s = act(s, P(0), { type: 'choose', value: 'thug' });
     expect(pl(s, P(0)).profession).toEqual({ id: 'thug', revealed: false, used: false });
-    expect(s.professionDeck.slice(-3)).toEqual(['doctor', 'priest', 'unemployed']);
+    expect(s.professionDiscard).toEqual(['doctor', 'priest', 'unemployed']);
+    expect(s.professionDeck).not.toContain('unemployed');
   });
 
   it('Бюрократ меняет профессию другому игроку', () => {

@@ -9,6 +9,7 @@ import {
   forget,
   learn,
   changeProfessionFromDeck,
+  discardProfessionCard,
   drawProfession,
   check,
   fail,
@@ -311,7 +312,8 @@ function effectInput(s: GameState, f: Frame, pid: PlayerId, value: any): void {
       const rest = [...f.options];
       rest.splice(rest.indexOf(value), 1);
       me.profession = { id: value, revealed: false, used: false };
-      s.professionDeck.push(...rest, old);
+      // Решение автора: и отвергнутые профессии, и сам Безработный уходят в сброс.
+      for (const id of [...rest, old]) discardProfessionCard(s, id);
       addPrivate(s, pid, { type: 'newProfession', profession: value });
       addLog(s, { type: 'professionChanged', player: pid });
       pop(s, f);
