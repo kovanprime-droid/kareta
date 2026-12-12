@@ -278,6 +278,36 @@ describe('Обменные свойства', () => {
     expect(priv(s, P(0), 'sawAffiliation')).toMatchObject({ player: P(1) });
   });
 
+  it('Сумка → перебор → Зеркало: свойство через Зеркало предлагается и попадает в журнал после сброса', () => {
+    // Баг из партии: после Сумки и перебора окно «Обменные свойства» для Зеркала не появлялось.
+    const filler = ['net', 'gloves', 'dagger', 'shotgun', 'throwing_knives', 'weather_vane', 'casket', 'monocle'];
+    let s = tradeAndUse('bag_a', 'mirror', {
+      p0: { hand: ['bag_a', ...filler.slice(0, 8)] },
+      spec: { deck: ['tome', 'coat'] },
+    });
+    expect(pl(s, P(0)).hand.length).toBe(s.handLimit);
+    expect(s.prompt?.kind).toBe('tradeEffect');
+    expect((s.prompt!.private[P(0)] as any).card).toBe('bag_a');
+    s = act(s, P(0), { type: 'choose', value: { use: true } });
+    // Перебор: сначала отдаём лишнюю карту, обмен ещё не закончен.
+    expect(s.prompt?.kind).toBe('handLimit');
+    const lim = s.prompt!.private[P(0)] as any;
+    s = act(s, P(0), { type: 'choose', value: { uid: lim.cards[0], to: lim.targets[0] } });
+    // Затем Зеркало союзника копирует Сумку.
+    expect(s.prompt?.kind).toBe('tradeEffect');
+    expect(s.prompt!.players).toEqual([P(1)]);
+    expect(s.prompt!.private[P(1)] as any).toMatchObject({ card: 'bag_a', viaMirror: true });
+    s = act(s, P(1), { type: 'choose', value: { use: true } });
+    // В журнале после обмена — оба свойства, по ним клиент показывает окно повторно.
+    const done = s.log.map((e: any) => e.type).lastIndexOf('tradeDone');
+    const effects = s.log.slice(done + 1).filter((e: any) => e.type === 'tradeEffect');
+    expect(effects).toMatchObject([
+      { player: P(0), card: 'bag_blank', viaMirror: false },
+      { player: P(1), card: 'bag_blank', viaMirror: true },
+    ]);
+    expect(s.log.slice(done + 1).some((e: any) => e.type === 'handLimitGive')).toBe(true);
+  });
+
   it('Разбитое зеркало: у полученной в обмен карты свойство не срабатывает, обмен молчаливый', () => {
     const s = tradeAndUse('broken_mirror', 'monocle');
     expect(s.prompt?.kind).toBe('turn');

@@ -899,24 +899,31 @@ function AvatarOf({ g, id }: { g: PlayerView; id: string }) {
 /** После обмена: всем показываем, кто какое обменное свойство сыграл (когда все свойства разыграны). */
 function TradeEffects({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
   const log = g.log as any[];
-  const lastDone = (): number => {
-    for (let i = log.length - 1; i >= 0; i--) if (log[i].type === 'tradeDone') return i;
-    return -1;
+  // Последний обмен и сыгранные после него обменные свойства.
+  const collect = (): { key: number; effects: any[] } | null => {
+    let start = -1;
+    for (let i = log.length - 1; i >= 0; i--) if (log[i].type === 'tradeDone') { start = i; break; }
+    if (start < 0) return null;
+    const effects: any[] = [];
+    for (let i = start + 1; i < log.length; i++) {
+      if (['tradeOffer', 'turnStart', 'attack'].includes(log[i].type)) break;
+      if (log[i].type === 'tradeEffect') effects.push(log[i]);
+    }
+    return { key: log[start].n, effects };
   };
-  // Уже прошедший обмен (до открытия страницы) не показываем.
-  const [closed, setClosed] = useState<number>(() => (lastDone() >= 0 ? log[lastDone()].n : -1));
-  const start = lastDone();
-  if (start < 0) return null;
-  const key = log[start].n;
-  if (closed === key) return null;
-  const effects: any[] = [];
-  for (let i = start + 1; i < log.length; i++) {
-    if (['tradeOffer', 'turnStart', 'attack'].includes(log[i].type)) break;
-    if (log[i].type === 'tradeEffect') effects.push(log[i]);
-  }
+  // Окно закрывается для конкретного набора свойств: если между свойствами был перерыв
+  // (например, перебор карт после Сумки) и после закрытия сыграно ещё одно (Зеркало),
+  // окно появится снова. Уже прошедший обмен (до открытия страницы) не показываем.
+  const stamp = (c: { key: number; effects: any[] } | null) => (c ? c.key + ':' + c.effects.length : '');
+  const [closed, setClosed] = useState<string>(() => stamp(collect()));
+  const cur = collect();
+  if (!cur) return null;
+  const { key, effects } = cur;
+  const close = () => setClosed(stamp(cur));
+  if (closed === stamp(cur)) return null;
   if (!effects.length || g.prompt?.kind === 'tradeEffect') return null;
   return (
-    <div className="overlay" onClick={() => setClosed(key)}>
+    <div className="overlay" onClick={close}>
       <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
         <div className="reveal-title">Обменные свойства</div>
         <div className="teffects">
@@ -935,7 +942,7 @@ function TradeEffects({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
             </div>
           ))}
         </div>
-        <GotItButton key={key + ':' + effects.length} onClose={() => setClosed(key)} />
+        <GotItButton key={key + ':' + effects.length} onClose={close} />
       </div>
     </div>
   );
