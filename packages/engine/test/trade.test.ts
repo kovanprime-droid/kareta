@@ -337,11 +337,12 @@ describe('Обменные свойства', () => {
     expect((s.prompt!.private[P(0)] as any).possible).toBe(false);
   });
 
-  it('Куртка: новая профессия сверху колоды, старая — под низ', () => {
+  it('Куртка: новая профессия сверху колоды, старая — в сброс', () => {
     let s = tradeAndUse('coat', 'dagger', { p0: { prof: 'thug' }, spec: { profDeck: ['doctor'] } });
     s = act(s, P(0), { type: 'choose', value: { use: true } });
     expect(pl(s, P(0)).profession.id).toBe('doctor');
-    expect(s.professionDeck[s.professionDeck.length - 1]).toBe('thug');
+    expect(s.professionDiscard).toEqual(['thug']);
+    expect(s.professionDeck).not.toContain('thug');
   });
 
   it('Чётки: партнёр сменяет профессию', () => {

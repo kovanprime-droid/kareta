@@ -7,6 +7,7 @@ import {
   addPrivate,
   allIds,
   changeProfessionFromDeck,
+  professionsLeft,
   check,
   drawLuggage,
   fail,
@@ -259,9 +260,9 @@ function buildQueue(s: GameState, f: Frame): EffectEntry[] {
 function effectPossible(s: GameState, e: EffectEntry): boolean {
   switch (e.id) {
     case 'coat':
-      return !hasCard(s, e.giver, 'contract') && s.professionDeck.length > 0;
+      return !hasCard(s, e.giver, 'contract') && professionsLeft(s) > 0;
     case 'chaplet':
-      return !hasCard(s, e.receiver, 'contract') && s.professionDeck.length > 0;
+      return !hasCard(s, e.receiver, 'contract') && professionsLeft(s) > 0;
     case 'tome':
       return !hasCard(s, e.giver, 'contract') && !hasCard(s, e.receiver, 'contract') && e.giver !== e.receiver;
     case 'brick':

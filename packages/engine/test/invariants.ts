@@ -11,7 +11,7 @@ export function checkInvariants(s: GameState, deep = true): void {
   ];
   if (uids.length !== 36) throw new Error(`Карт багажа ${uids.length}, а должно быть 36`);
   if (new Set(uids).size !== 36) throw new Error('Карта раздвоилась');
-  const profs = [...s.players.map((p) => (p.profession.imitator ? 'imitator' : p.profession.id)), ...s.professionDeck, ...s.removedProfessions, ...s.stack.flatMap((f) => (f.t === 'prof' && f.id === 'unemployed' && f.options && s.prompt?.kind === 'unemployedPick' ? f.options : []))];
+  const profs = [...s.players.map((p) => (p.profession.imitator ? 'imitator' : p.profession.id)), ...s.professionDeck, ...s.professionDiscard, ...s.removedProfessions, ...s.stack.flatMap((f) => (f.t === 'prof' && f.id === 'unemployed' && f.options && s.prompt?.kind === 'unemployedPick' ? f.options : []))];
   if (profs.length !== 25 || new Set(profs).size !== 25) throw new Error(`Профессий ${profs.length}`);
   const affs = s.players.map((p) => p.affiliation).concat(s.table.org ? [s.table.org] : []);
   const a = affs.filter((x) => x === 'A').length;

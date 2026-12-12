@@ -2,7 +2,7 @@
 // Копирование и применение — одно действие: копию можно выбрать, только если скопированную профессию
 // можно сыграть прямо сейчас. Копия действует, пока никто за столом не может доказать,
 // что Подражатель скопировал союзника.
-import { addLog, changeProfessionFromDeck, check, player, professionAvailable } from './state';
+import { addLog, changeProfessionFromDeck, check, player, professionAvailable, professionsLeft } from './state';
 import { GameState, Org, PlayerId } from './types';
 
 export const IMITATOR = 'imitator';
@@ -142,6 +142,6 @@ export function imitatorChecks(s: GameState): boolean {
 }
 
 function replaceCopy(s: GameState, pid: PlayerId): void {
-  if (s.professionDeck.length > 0) changeProfessionFromDeck(s, pid);
+  if (professionsLeft(s) > 0) changeProfessionFromDeck(s, pid);
   else player(s, pid).profession = { id: IMITATOR, revealed: false, used: false };
 }
