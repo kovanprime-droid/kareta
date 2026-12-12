@@ -9,6 +9,7 @@ import {
   forget,
   learn,
   changeProfessionFromDeck,
+  drawProfession,
   check,
   fail,
   findFrame,
@@ -185,7 +186,12 @@ function effect(s: GameState, f: Frame): void {
   switch (f.id) {
     case 'unemployed': {
       if (!f.options) {
-        f.options = s.professionDeck.splice(0, 3);
+        f.options = [];
+        for (let i = 0; i < 3; i++) {
+          const top = drawProfession(s);
+          if (!top) break;
+          f.options.push(top);
+        }
         if (f.options.length === 0) {
           pop(s, f);
           return;

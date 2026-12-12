@@ -72,6 +72,7 @@ export function createGame(opts: NewGameOptions): GameState {
     magister: null,
     deck: [],
     professionDeck: [],
+    professionDiscard: [],
     removedCards: [],
     removedProfessions: [],
     limbo: [],

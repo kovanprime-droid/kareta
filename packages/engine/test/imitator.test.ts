@@ -90,8 +90,8 @@ describe('Подражатель (решение 6.5)', () => {
     expect(lastLog(s, 'imitatorAlly')).toMatchObject({ player: P(0), target: P(2) });
     expect(pl(s, P(0)).profession).toEqual({ id: 'thief', revealed: false, used: false });
     expect(pl(s, P(2)).profession).toEqual({ id: 'bureaucrat', revealed: false, used: false });
-    expect(s.professionDeck).toContain('imitator');
-    expect(s.professionDeck).toContain('spy');
+    expect(s.professionDiscard).toContain('imitator');
+    expect(s.professionDiscard).toContain('spy');
     checkInvariants(s);
   });
 
@@ -168,7 +168,7 @@ describe('Подражатель (решение 6.5)', () => {
     expect(pl(s, P(1)).profession.id).toBe('thief');
     expect(lastLog(s, 'imitatorLost')).toMatchObject({ player: P(0), target: P(1) });
     expect(pl(s, P(0)).profession).toEqual({ id: 'unemployed', revealed: false, used: false });
-    expect(s.professionDeck).toContain('imitator');
+    expect(s.professionDiscard).toContain('imitator');
     checkInvariants(s);
   });
 

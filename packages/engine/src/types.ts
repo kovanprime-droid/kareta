@@ -97,6 +97,8 @@ export interface GameState {
   deck: Card[];
   /** Колода профессий, [0] — верхняя карта. */
   professionDeck: string[];
+  /** Сброс профессий (скрыт от игроков). Когда колода кончается, сброс замешивается в новую колоду. */
+  professionDiscard: string[];
   removedCards: Card[];
   removedProfessions: string[];
   /** Карты, временно вне руки: в обмене, сыгранные в стычке и т.п. */

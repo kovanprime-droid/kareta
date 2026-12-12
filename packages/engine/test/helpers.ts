@@ -71,6 +71,7 @@ export function scenario(spec: ScenarioSpec): GameState {
   });
   s.professionDeck = [...deckTop, ...profPool];
   s.removedProfessions = [];
+  s.professionDiscard = [];
   s.deck = (spec.deck ?? []).map(takeCard);
   s.removedCards = [];
   if (spec.deckExact) s.removedCards.push(...pool);

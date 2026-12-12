@@ -176,22 +176,36 @@ export function canChangeProfession(s: GameState, pid: PlayerId): boolean {
   return true;
 }
 
-/** Убрать профессию игрока под низ колоды (использованный Философ уходит из игры). */
+/** Положить профессию в сброс. Философ вместо этого уходит из игры. */
+export function discardProfessionCard(s: GameState, id: string): void {
+  if (id === 'philosopher') s.removedProfessions.push(id);
+  else s.professionDiscard.push(id);
+}
+
+/** Убрать профессию игрока в сброс (Копия Подражателя — это карта Подражателя). */
 function discardProfession(s: GameState, pid: PlayerId): void {
   const p = player(s, pid);
-  if (p.profession.imitator) {
-    // Копия — это карта Подражателя: в колоду уходит она.
-    s.professionDeck.push('imitator');
-  } else if (p.profession.id === 'philosopher' && p.profession.used) {
-    s.removedProfessions.push('philosopher');
-  } else {
-    s.professionDeck.push(p.profession.id);
+  discardProfessionCard(s, p.profession.imitator ? 'imitator' : p.profession.id);
+}
+
+/** Можно ли взять профессию: в колоде или в сбросе (он замешается). */
+export function professionsLeft(s: GameState): number {
+  return s.professionDeck.length + s.professionDiscard.length;
+}
+
+/** Взять верхнюю профессию. Если колода пуста — сброс замешивается в новую колоду. */
+export function drawProfession(s: GameState): string | undefined {
+  if (s.professionDeck.length === 0 && s.professionDiscard.length > 0) {
+    s.professionDeck = shuffle(s, s.professionDiscard);
+    s.professionDiscard = [];
+    addLog(s, { type: 'professionDeckReshuffled' });
   }
+  return s.professionDeck.shift();
 }
 
 /** Сменить профессию на верхнюю из колоды (Куртка, Чётки, Бюрократ). */
 export function changeProfessionFromDeck(s: GameState, pid: PlayerId): void {
-  const top = s.professionDeck.shift();
+  const top = drawProfession(s);
   if (!top) return;
   discardProfession(s, pid);
   player(s, pid).profession = { id: top, revealed: false, used: false };
