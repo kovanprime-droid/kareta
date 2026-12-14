@@ -20,7 +20,7 @@ describe('Бот: партия 28 (автор)', () => {
     expect((bot as any).b.pSame(P(1), P(2))).toBeGreaterThan(0.85);
   });
 
-  it('плохую карту — уверенному противнику, а не пустой обмен с союзником', () => {
+  it('партия 37 (автор): обмен с союзником важнее, чем совать плохую карту противнику', () => {
     const s = scenario({ players: [{ hand: ['black_pearl', 'brick', 'privilege'] }, { hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['net'] }] });
     const bot = new Bot(P(0), {});
     bot.decide(getPlayerView(s, P(0)));
@@ -28,8 +28,8 @@ describe('Бот: партия 28 (автор)', () => {
     for (let i = 0; i < 6; i++) b.sameTeam(P(0), P(1), 50);
     for (let i = 0; i < 6; i++) b.sameTeam(P(0), P(2), 0.02);
     const a: any = bot.decide(getPlayerView(s, P(0)));
-    expect(a).toMatchObject({ type: 'trade', uid: uid(s, P(0), 'black_pearl') });
-    expect((bot as any).pAlly(a.partner)).toBeLessThan(0.15);
+    expect(a).toMatchObject({ type: 'trade', partner: P(1) });
+    expect(a.uid).not.toBe(uid(s, P(0), 'black_pearl'));
   });
 
   it('победа ждёт пустой колоды — бессмысленно не атакуем', () => {

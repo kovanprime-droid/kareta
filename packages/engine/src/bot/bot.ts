@@ -162,7 +162,7 @@ export class Bot {
 
   constructor(id: PlayerId, opts: BotOptions = {}) {
     this.id = id;
-    this.opts = { seed: opts.seed ?? 1, declareConfidence: opts.declareConfidence ?? 0.95 };
+    this.opts = { seed: opts.seed ?? 1, declareConfidence: opts.declareConfidence ?? 0.9 };
     this.rng = makeRng(this.opts.seed);
   }
 
@@ -798,12 +798,9 @@ export class Bot {
   /** Лучшее объявление победы и вероятность, что оно верное. */
   /** Порог уверенности для объявления. Вчетвером (двое на двое) вариантов состава мало, ложных «стай» не бывает —
    * можно чуть смелее; прогоны: 0 ошибок на 30 партиях вчетвером при 0.92, а при 5+ игроках нужен 0.95. */
-  private declareNeed(v: PlayerView, plan?: { action: Action } | null): number {
-    const c = this.opts.declareConfidence;
-    const need = v.players.length <= 4 ? Math.min(c, 0.92) : c;
-    // Союзник известен только по поведению (без проверки) — требуем больше уверенности: поступки бывают случайными.
-    const allies: PlayerId[] = (plan?.action as any)?.allies ?? [];
-    return allies.length && allies.some((p) => !this.hardKnown(p)) ? Math.max(need, 0.95) : need;
+  private declareNeed(_v: PlayerView, _plan?: { action: Action } | null): number {
+    // Автор (партия 37): порог 90% во всех случаях — Бета с тремя Кубками ждал 95% и упустил победу.
+    return this.opts.declareConfidence;
   }
 
   private declarePlan(v: PlayerView): { action: Action; p: number } | null {
@@ -1371,15 +1368,11 @@ export class Bot {
     if (bestAlly && best && best !== bestAlly && bestAlly.score > -2) {
       const b = best.a as Extract<Action, { type: 'trade' }>;
       const bc = hand.find((x) => x.uid === b.uid)!;
-      // Автор (партия 28): плохую карту уверенному противнику — раньше пустого обмена с союзником.
-      // Союзнику — раньше, только если обмен полезный: Сумка, свой предмет, смена профессии.
-      const ba = bestAlly.a as Extract<Action, { type: 'trade' }>;
-      const ac = hand.find((x) => x.uid === ba.uid)!;
-      // Свой победный предмет — полезен союзнику, только если собирает он (партия 31: Ключ туда-обратно).
-      const useful = (BAGS[ac.id] && v.deckCount > 0) || (VICTORY[ac.id] === this.myOrg && this.collector(v) === ba.partner) || this.profFixBonus(ac.id, ba.partner, v) > 0;
-      if (!useful && BAD.has(bc.id) && this.pAlly(b.partner) < 0.15) return best;
+      // Автор (партия 37): обмен с союзником гораздо важнее, чем совать плохую карту противнику —
+      // союзник получает ход для своих карт. Обмен занимает место сброса и с атакой сравнивается так же.
+      if (this.pAlly(b.partner) <= 0.85 && BAD.has(bc.id)) return { a: bestAlly.a, score: Math.max(bestAlly.score + 0.5, best.score) };
       // Оценка — своя, а не от сброса: иначе обмен с союзником перебивает выгодную атаку (партия 12).
-      if (this.pAlly(b.partner) <= 0.85 && (BAD.has(bc.id) || best.score - bestAlly.score < 6))
+      if (this.pAlly(b.partner) <= 0.85 && best.score - bestAlly.score < 6)
         return { a: bestAlly.a, score: Math.max(bestAlly.score, 1) + 0.5 };
     }
     return best;
