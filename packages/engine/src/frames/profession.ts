@@ -62,6 +62,8 @@ function publicParams(id: string, params: Record<string, any>): Record<string, u
   if (params.target) res.target = params.target;
   if (id === 'spy') res.kind = params.kind;
   if (id === 'poison_mixer') res.winner = params.winner;
+  // Дипломат называет предмет вслух — его видят все.
+  if (params.named) res.named = String(params.named).startsWith('bag_') ? 'bag_blank' : params.named;
   return res;
 }
 

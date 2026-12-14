@@ -129,6 +129,8 @@ describe('Обмен (спецификация 4)', () => {
   it('решение 3.5: Дипломат — если предмет есть, отказаться нельзя', () => {
     let s = scenario({ players: [{ hand: ['dagger'], prof: 'diplomat' }, { hand: ['victory_a', 'gloves'] }, { hand: ['rum'] }, { hand: ['net'] }] });
     s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger'), diplomat: 'victory_a' });
+    // Партия 37: названный предмет виден всем в общем журнале.
+    expect(s.log.find((e: any) => e.type === 'profession')).toMatchObject({ profession: 'diplomat', target: P(1), named: 'victory_a' });
     s = okAll(s); // окно Рома
     s = okAll(s); // окно вмешательства
     expect(hand(s, P(0))).toEqual(['victory_a']);
