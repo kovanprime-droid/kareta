@@ -410,3 +410,55 @@ describe('стол: пауза', () => {
     expect(t.waitDeadline).toBe(1000 + MIN5 + MIN5);
   });
 });
+
+describe('стол: просмотр багажа (Шпион, Грамота) ставит партию на паузу', () => {
+  function spyTable() {
+    const c = fakeClock();
+    const t = new Table({ ...c.hooks, debugKey: 'k' });
+    for (const n of ['Аня', 'Боря', 'Вова', 'Гоша']) t.join(n, n + '-key');
+    const rig = { players: { p1: { profession: 'spy', hand: ['dagger'] }, p2: { hand: ['whip', 'rum'] } } };
+    expect(t.start('p1', true, { key: 'k', rig, firstPlayer: 'p1' })).toBeNull();
+    return { t, c };
+  }
+  /** Закрыть окна реакции, пока Шпион не сработает. */
+  function okUntilPaused(t: Table) {
+    for (let i = 0; i < 20 && !t.pause && t.state!.prompt?.kind === 'window'; i++) t.act(t.state!.prompt!.players[0], { type: 'ok' });
+  }
+
+  it('Шпион смотрит багаж: 60 с паузы, без кулдауна; закрыл окно — игра идёт дальше', () => {
+    const { t, c } = spyTable();
+    expect(t.act('p1', { type: 'playProfession', params: { target: 'p2', kind: 'hand' } })).toBeNull();
+    okUntilPaused(t);
+    const saw = t.state!.privateLog.p1.find((e: any) => e.type === 'sawHand');
+    expect(saw).toMatchObject({ player: 'p2', via: 'spy' });
+    expect(t.pause).toMatchObject({ by: 'p1', peek: true, deadline: 1000 + 60_000 });
+    expect(t.deadline).toBeNull();
+    const prompt = t.state!.prompt!;
+    expect(t.act(prompt.players[0], { type: 'ok' })).toMatch(/паузе/);
+    expect(t.unpause('p2')).toMatch(/только тот/);
+    expect(t.unpause('p1')).toBeNull();
+    expect(t.pause).toBeNull();
+    expect(t.viewFor('p1').pauseCooldown).toBeNull();
+    expect(t.deadline).not.toBeNull();
+  });
+
+  it('Шпион: пауза снимается сама через 60 секунд', () => {
+    const { t, c } = spyTable();
+    t.act('p1', { type: 'playProfession', params: { target: 'p2', kind: 'hand' } });
+    okUntilPaused(t);
+    expect(t.pause?.peek).toBe(true);
+    c.advance(59_000);
+    expect(t.pause).not.toBeNull();
+    c.advance(1_000);
+    expect(t.pause).toBeNull();
+    expect(t.viewFor('p1').pauseCooldown).toBeNull();
+  });
+
+  it('Шпион смотрит принадлежность — паузы нет', () => {
+    const { t } = spyTable();
+    t.act('p1', { type: 'playProfession', params: { target: 'p2', kind: 'affiliation' } });
+    okUntilPaused(t);
+    expect(t.state!.privateLog.p1.some((e: any) => e.type === 'sawAffiliation')).toBe(true);
+    expect(t.pause).toBeNull();
+  });
+});
