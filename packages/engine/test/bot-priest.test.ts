@@ -25,7 +25,11 @@ describe('Бот: Врач после поражения (автор, парти
     s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
     s = okAll(s);
     expect((s.prompt!.public as any).window).toBe('afterResult');
-    const a: any = new Bot(P(1), {}).decide(getPlayerView(s, P(1)));
+    const bot = new Bot(P(1), {});
+    bot.decide(getPlayerView(s, P(1)));
+    // Начало партии: Врача тратим, только если напавший уже кого-то смотрел (автор, партии 29–36).
+    (bot as any).looked.add(P(0) + '|' + P(2));
+    const a: any = bot.decide(getPlayerView(s, P(1)));
     expect(a).toMatchObject({ type: 'playProfession' });
   });
 });
