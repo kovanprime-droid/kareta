@@ -976,6 +976,13 @@ export class Bot {
       const bad = v.me!.hand.find((c) => c.id === 'black_pearl' || c.id === 'lock' || (c.id === 'corrosion' && this.myItemCount(v) > 0));
       if (bad) options.push({ a: { type: 'hammer', uid: bad.uid }, score: 3 });
     }
+    // Автор (партии 37–40): пока никто никого не знает, выгодно только набираться картами — атакой ради ничьей.
+    // Мусор по кругу не гоняем, Сумку не отдаём, Монокль и Грамоту — только в ответ на обмен.
+    // Исключение — Кандалы: с ними атаковать нельзя, сбрасываю их обменом.
+    if (this.early() && v.deckCount > 0) {
+      const early = this.earlyTurn(v, main);
+      if (early) return early;
+    }
     // Автор (партия 28): победа команды ждёт только пустой колоды — бессмысленных атак не делаем, добираем карты.
     const atk = main.includes('attack') && !this.waitDeck(v) ? this.bestAttack(v) : null;
     const tr = main.includes('trade') ? this.bestTrade(v, atk?.score ?? -Infinity) : null;
@@ -1020,6 +1027,21 @@ export class Bot {
       return a;
     }
     return main.includes('pass') ? { type: 'pass' } : { type: 'endTurn' };
+  }
+
+  /** Ход в начале партии (состав неизвестен): только атака ради ничьей; Кандалы — сбросить. */
+  private earlyTurn(v: PlayerView, main: string[]): Action | null {
+    const sh = v.me!.hand.find((c) => c.id === 'shackles');
+    if (sh && main.includes('trade') && !main.includes('attack')) {
+      const to = this.others(v).sort((a, b) => this.pAlly(a) - this.pAlly(b))[0];
+      this.myTradeCard = { id: sh.id, partner: to };
+      const k = `${to}:${sh.id}`;
+      this.offered.set(k, (this.offered.get(k) ?? 0) + 1);
+      return { type: 'trade', partner: to, uid: sh.uid };
+    }
+    if (!main.includes('attack')) return null;
+    const atk = this.bestAttack(v);
+    return atk ? atk.a : null;
   }
 
   /** Не вредный обмен: с уверенным союзником или плохая карта уверенному противнику (автор: лучше пропуска и слабой атаки). */
@@ -1172,7 +1194,9 @@ export class Bot {
   private profTrade(v: PlayerView): { a: Action; score: number } | null {
     const prof = this.myProf(v);
     if (prof !== 'diplomat' && prof !== 'marauder') return null;
-    const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && c.id !== 'bribe');
+    // Автор (партия 40): в начале Сумку не отдаю, Монокль и Грамоту — только в ответ на обмен.
+    const early = this.early() && v.deckCount > 0;
+    const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && c.id !== 'bribe' && !(early && (BAGS[c.id] || c.id === 'monocle' || c.id === 'privilege')));
     if (!hand.length) return null;
     const own = (id: string) => this.value(id, this.myOrg, v) + 0.5 * this.value(id, other(this.myOrg), v) - (BAD.has(id) ? 5 : 0);
     if (prof === 'diplomat') {
@@ -1468,6 +1492,8 @@ export class Bot {
         if (c.id === 'mirror' && BAGS[offered.id] && v.deckCount > 1 && pA > 0.85) s += 9;
         // Нет Сумки для ответа — в приоритете смена профессии (автор, партия 27).
         if (!hasBag) s += this.profFixBonus(c.id, from, v);
+        // Автор (партия 40): пока никто никого не знает, Сумку не отдаю и в ответ.
+        if (BAGS[c.id] && v.deckCount > 0 && this.early()) s -= 20;
         return { uid, s };
       })
       .sort((a, b) => b.s - a.s);
@@ -1714,7 +1740,8 @@ export class Bot {
     if (!losing || forced === wantedPlayer) return { type: 'ok' };
     // Кольцо с ядом спасёт ничью позже: если я главный и с Кольцом, а сейчас ничья — ждём.
     if (t.att === t.def && (role === 'att' || role === 'def') && v.me!.hand.some((x) => x.id === 'poison_ring')) return { type: 'ok' };
-    const deficit = theirT - mineT + 1;
+    // Сколько не хватает: где достаточно ничьей (начало, угрожающий атакующий) — до ничьей, иначе до победы.
+    const deficit = theirT - mineT + (early && threat ? 0 : 1);
     // Бои разыгрываем с минимальными затратами (автор): если у нашего главного бойца известно Кольцо с ядом
     // (а сейчас ничья) или своя прибавка закрывает разрыв — ничего не играю, пусть играет он.
     if (wantedPlayer !== this.id) {
@@ -1806,6 +1833,9 @@ export class Bot {
     // Сначала то, что закрывает разрыв, из этого — самое дешёвое; иначе — лучшее соотношение.
     const enough = candidates.filter((x) => x.gain >= deficit).sort((a, b) => a.cost - b.cost);
     if (enough.length) return enough[0].a;
+    // Автор (партия 40): всего, что у меня есть, не хватает даже вместе — ничего не играю, берегу карты
+    // (Гамма сыграл Двойника при 1:3, проигрыш остался проигрышем).
+    if (candidates.reduce((s, x) => s + x.gain, 0) < deficit) return { type: 'ok' };
     candidates.sort((a, b) => b.gain / b.cost - a.gain / a.cost);
     return candidates[0].a;
   }
