@@ -1678,6 +1678,12 @@ export class Bot {
   /** Какую сторону бот хочет видеть победителем: 'att' / 'def' / null. */
   private wantedSide(c: any): 'att' | 'def' | null {
     const mySide = this.myCombatSide(c);
+    // Поддерживаю уверенного противника — значит, меня заставили (Взятка). Отработать её — только встать на его
+    // сторону: помогать ему картами и профессией не нужно (партия 43: Альфа сыграл Иллюзиониста против своего).
+    if (mySide && c.attacker !== this.id && c.defender !== this.id) {
+      const main = mySide === 'att' ? c.attacker : c.defender;
+      if (this.pAlly(main) < 0.15) return null;
+    }
     if (mySide) return mySide;
     const pa = this.pAlly(c.attacker);
     const pd = this.pAlly(c.defender);
