@@ -51,3 +51,16 @@ describe('Бот: прикрыть от атакующего с известны
     expect(setup(1)).not.toMatchObject({ side: 'def' });
   });
 });
+
+describe('Бот: партия 43 (автор)', () => {
+  it('подкупленный встал за противника — карты и профессию за него не играет', () => {
+    const s = scenario({ players: [{ hand: ['net'], prof: 'illusionist' }, { hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['rum'] }] });
+    const bot: any = new Bot(P(0), {});
+    bot.decide(getPlayerView(s, P(0)));
+    for (let i = 0; i < 6; i++) bot.b.sameTeam(P(0), P(1), 50);
+    for (let i = 0; i < 6; i++) bot.b.sameTeam(P(0), P(2), 0.02);
+    const c = { attacker: P(1), defender: P(2), supporters: [{ p: P(0), side: 'def' }] };
+    expect(bot.wantedSide(c)).toBeNull();
+    expect(bot.wantedSide({ ...c, supporters: [{ p: P(0), side: 'att' }] })).toBe('att');
+  });
+});
