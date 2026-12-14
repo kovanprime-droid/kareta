@@ -1,6 +1,6 @@
 // Стол: лобби + партия + таймеры. Без сети, чтобы проверять автотестами.
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { Bot, DEFAULT_TIMERS, abandonGame, timeoutActions, applyAction, applyTimeout, characterIds, createGame, getPlayerView, getSpectatorView } from '@kareta/engine';
+import { Bot, DEFAULT_TIMERS, PEEK_SECONDS, abandonGame, timeoutActions, applyAction, applyTimeout, characterIds, createGame, getPlayerView, getSpectatorView } from '@kareta/engine';
 import type { Action, GameState, PlayerView, Rig, TimerKind } from '@kareta/engine';
 
 export interface Seat {
@@ -44,8 +44,8 @@ export interface TableView {
   deadline: number | null;
   /** Игра ждёт отключившихся (решение 6.7): кого и до какого момента. */
   waiting: { players: string[]; deadline: number } | null;
-  /** Пауза: кто поставил и когда она снимется сама. */
-  pause: { by: string; deadline: number } | null;
+  /** Пауза: кто поставил и когда она снимется сама. peek — игрок смотрит багаж (Грамота, Шпион). */
+  pause: { by: string; deadline: number; peek?: true } | null;
   /** До какого момента этому игроку нельзя ставить новую паузу. */
   pauseCooldown: number | null;
   serverNow: number;
@@ -131,7 +131,7 @@ export class Table {
   waitDeadline: number | null = null;
   private waitTimer: unknown = null;
   /** Пауза: всё стоит, таймеры заморожены. */
-  pause: { by: string; deadline: number } | null = null;
+  pause: { by: string; deadline: number; peek?: true } | null = null;
   private pauseTimer: unknown = null;
   /** Сколько оставалось таймеру решения, когда поставили паузу. */
   private frozen: { timerId: number; ms: number } | null = null;
@@ -431,11 +431,13 @@ export class Table {
   act(seatId: string, action: Action): string | null {
     if (!this.state) return 'Партия ещё не началась';
     if (this.pause) return 'Партия на паузе';
+    const seq = this.state.logSeq;
     const r = applyAction(this.state, seatId, action);
     if (!r.ok) return r.error ?? 'Нельзя';
     this.state = r.state;
     this.rec?.actions.push({ t: this.hooks.now() - this.recStart, p: seatId, a: action, ...(this.isBot(seatId) ? { bot: true as const } : {}) });
     this.syncTimer();
+    this.peekPause(seq);
     return null;
   }
 
@@ -448,19 +450,42 @@ export class Table {
     const until = this.pauseCooldown.get(seatId) ?? 0;
     const now = this.hooks.now();
     if (until > now) return `Новую паузу можно поставить через ${Math.ceil((until - now) / 1000)} с`;
+    this.freeze(seatId, PAUSE_MS, false);
+    return null;
+  }
+
+  /** Остановить партию: таймер решения замораживается, боты не ходят. */
+  private freeze(by: string, ms: number, peek: boolean): void {
+    const now = this.hooks.now();
     // Запоминаем, сколько оставалось текущему таймеру, и останавливаем его.
     if (this.timer !== null && this.timerFor !== null && this.deadline !== null)
       this.frozen = { timerId: this.timerFor, ms: Math.max(1000, this.deadline - now) };
     this.clear();
     this.clearWait();
     this.clearBots();
-    this.pause = { by: seatId, deadline: now + PAUSE_MS };
+    this.pause = { by, deadline: now + ms, ...(peek ? { peek: true as const } : {}) };
     this.pauseTimer = this.hooks.setTimer(() => {
       this.pauseTimer = null;
       this.endPause(true);
       this.onTimeout();
-    }, PAUSE_MS);
-    return null;
+    }, ms);
+  }
+
+  /**
+   * Игрок (не бот, на связи) только что получил чужой багаж по Грамоте или Шпиону —
+   * партия стоит, пока он смотрит (до PEEK_SECONDS или пока не закроет окно).
+   */
+  private peekPause(sinceSeq: number): void {
+    const s = this.state;
+    if (!s || s.status !== 'playing' || this.pause) return;
+    for (const [pid, log] of Object.entries(s.privateLog)) {
+      if (this.isBot(pid) || !this.connected(pid)) continue;
+      const hit = log.some((e: any) => e.n > sinceSeq && e.type === 'sawHand' && (e.via === 'privilege' || e.via === 'spy'));
+      if (hit) {
+        this.freeze(pid, PEEK_SECONDS * 1000, true);
+        return;
+      }
+    }
   }
 
   /** Снять паузу раньше может только тот, кто её поставил. */
@@ -481,7 +506,8 @@ export class Table {
       this.frozen = null;
       return;
     }
-    this.pauseCooldown.set(p.by, this.hooks.now() + PAUSE_COOLDOWN_MS);
+    // Просмотр багажа — не настоящая пауза: ограничение на новую паузу не ставим.
+    if (!p.peek) this.pauseCooldown.set(p.by, this.hooks.now() + PAUSE_COOLDOWN_MS);
     this.syncTimer();
   }
 
@@ -489,9 +515,11 @@ export class Table {
   fireTimeout(timerId: number): boolean {
     const s = this.state;
     if (!s || s.status !== 'playing' || !s.prompt || s.prompt.timerId !== timerId) return false;
+    const seq = s.logSeq;
     this.state = applyTimeout(s);
     this.rec?.actions.push({ t: this.hooks.now() - this.recStart, timeout: true });
     this.syncTimer();
+    this.peekPause(seq);
     return true;
   }
 

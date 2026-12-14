@@ -3,6 +3,9 @@ import { addPrivate, pick, shuffle } from './state';
 import { Card, GameConfig, GameState, Org, Player, PlayerId, TimerKind } from './types';
 import { advance } from './engine';
 
+/** Сколько секунд даётся на просмотр багажа по Грамоте и Шпиону; на это время партия стоит. */
+export const PEEK_SECONDS = 60;
+
 export const DEFAULT_TIMERS: Record<TimerKind, number> = {
   turn: 90,
   tradeResponse: 30,

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DEFAULT_TIMERS, characterIds } from '@kareta/engine';
+import { DEFAULT_TIMERS, PEEK_SECONDS, characterIds } from '@kareta/engine';
 import type { PlayerView } from '@kareta/engine';
 import { savedName, savedSpectator, tableLink, useTable, TableView } from './net';
 import { GAME_NAME, cardName, orgName, profName, profText } from './names';
@@ -505,7 +505,7 @@ function Game({ v, send, skew }: { v: TableView; send: Send; skew: number }) {
   );
   return (
     <>
-      <Reveal g={g} nm={nm} />
+      <Reveal g={g} nm={nm} onPeekDone={() => v.pause?.peek && v.pause.by === g.you && send('unpause')} />
       <TradeEffects g={g} nm={nm} />
       <CombatNotice g={g} nm={nm} />
       <CardPreview />
@@ -722,7 +722,7 @@ function AvatarPicker({ v, send }: { v: TableView; send: Send }) {
 const REVEAL_TYPES = new Set(['sawInfo', 'sawAffiliation', 'sawHand', 'stole', 'stolen', 'lostCard']);
 
 /** То, что вы только что узнали о другом игроке, — крупно поверх стола. */
-function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
+function Reveal({ g, nm, onPeekDone }: { g: PlayerView; nm: (id: string) => string; onPeekDone: () => void }) {
   const latest = (): number => Math.max(0, ...g.privateLog.filter((e: any) => REVEAL_TYPES.has(e.type)).map((e) => e.n));
   const seen = useRef<number>(latest());
   const [shown, setShown] = useState<any>(null);
@@ -762,8 +762,14 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
         </div>
       </div>
     );
+  // Багаж по Грамоте или Шпиону: даём время рассмотреть, партия стоит, пока окно открыто.
+  const peek = e.type === 'sawHand' && (e.via === 'privilege' || e.via === 'spy');
+  const close = () => {
+    setShown(null);
+    if (peek) onPeekDone();
+  };
   return (
-    <div className="overlay" onClick={() => setShown(null)}>
+    <div className="overlay" onClick={close}>
       <div className={'reveal' + (e.cards ? ' withhand' : '')} onClick={(ev) => ev.stopPropagation()}>
         <div className="reveal-title">
           Вы узнали: <b>{nm(e.player)}</b>
@@ -790,7 +796,7 @@ function Reveal({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
             </div>
           )}
         </div>
-        <GotItButton key={e.n} seconds={e.via === 'privilege' ? 60 : 3} onClose={() => setShown(null)} />
+        <GotItButton key={e.n} seconds={peek ? PEEK_SECONDS : 3} onClose={close} />
       </div>
     </div>
   );
@@ -1026,6 +1032,13 @@ function PauseBar({ v, g, now, nm, send }: { v: TableView; g: PlayerView; now: n
     const sec = Math.max(0, Math.ceil((until - now) / 1000));
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   };
+  if (v.pause?.peek)
+    return (
+      <div className="panel waiting pausebar">
+        ⏸ Игра стоит: <b>{nm(v.pause.by)}</b> смотрит чужой багаж. Продолжится через <b>{mmss(v.pause.deadline)}</b>.{' '}
+        {v.pause.by === g.you && <button onClick={() => send('unpause')}>Продолжить игру</button>}
+      </div>
+    );
   if (v.pause)
     return (
       <div className="panel waiting pausebar">
