@@ -19,11 +19,12 @@ describe('Бот: стычки и Монокль (автор, партия 21)',
     expect(a).toMatchObject({ type: 'ok' });
   });
 
-  it('Монокль: бот предлагает его на проверку, отказ — маркер обмана', () => {
+  it('Монокль: отказ от него — маркер обмана; в начале бот Монокль сам не предлагает (автор, партия 40)', () => {
     let s = scenario({ players: [{ hand: ['monocle', 'hammer', 'rum'], prof: 'doctor' }, { hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['net'] }] });
     const bot = new Bot(P(0), {});
-    const a: any = bot.decide(getPlayerView(s, P(0)));
-    expect(a).toMatchObject({ type: 'trade', uid: uid(s, P(0), 'monocle') });
+    expect(bot.decide(getPlayerView(s, P(0)))).toMatchObject({ type: 'attack' });
+    const a: any = { type: 'trade', partner: P(1), uid: uid(s, P(0), 'monocle') };
+    (bot as any).myTradeCard = { id: 'monocle', partner: P(1) };
     (bot as any).shownTo.add(a.partner); // уже показал себя ему союзником
     s = act(s, P(0), a);
     s = act(s, a.partner, { type: 'refuse' });
@@ -34,7 +35,9 @@ describe('Бот: стычки и Монокль (автор, партия 21)',
   it('Монокль «от неизвестно кого» в начале: отказ — не маркер обмана (автор, партия 28)', () => {
     let s = scenario({ players: [{ hand: ['monocle', 'hammer', 'rum'], prof: 'doctor' }, { hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['net'] }] });
     const bot = new Bot(P(0), {});
-    const a: any = bot.decide(getPlayerView(s, P(0)));
+    bot.decide(getPlayerView(s, P(0)));
+    const a: any = { type: 'trade', partner: P(1), uid: uid(s, P(0), 'monocle') };
+    (bot as any).myTradeCard = { id: 'monocle', partner: P(1) };
     s = act(s, P(0), a);
     s = act(s, a.partner, { type: 'refuse' });
     bot.decide(getPlayerView(s, P(0)));
