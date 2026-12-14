@@ -1605,6 +1605,14 @@ export class Bot {
       const valuable = this.items.expected(def, (x) => this.isValuable(x)) >= 0.5 || this.hand(v, def) >= 4;
       if (this.priestLosing(margin, att, def, v) && valuable) return { type: 'playProfession' };
     }
+    // Автор (партия 40+): атакующий с известной многоразовой боёвкой (Кинжал) грабит одного и того же —
+    // прикрываю защищающегося до ничьей, если атакующий не мой уверенный союзник, а защищающийся не уверенный враг.
+    if (pa < 0.85 && pd >= 0.15 && sides.includes('def') && this.items.expected(att, (x) => x === 'dagger') >= 0.8) {
+      const t = pub.totals ?? { att: 1, def: 1 };
+      const attT = t.att + 1;
+      const defT = t.def + (this.items.expected(def, (x) => x === 'gloves') >= 0.8 ? 1 : 0);
+      if (attT > defT) return { type: 'support', side: 'def' };
+    }
     if (pa - pd > 0.35 && pa > 0.6) return { type: 'support', side: 'att' };
     if (pd - pa > 0.35 && pd > 0.6) return { type: 'support', side: 'def' };
     return { type: 'support', side: 'none' };

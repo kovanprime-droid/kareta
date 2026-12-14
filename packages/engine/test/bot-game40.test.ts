@@ -32,3 +32,22 @@ describe('Бот: начало партии (автор, партия 40)', () =
     expect(a).toMatchObject({ type: 'respond', uids: [uid(s, P(1), 'monocle')] });
   });
 });
+
+describe('Бот: прикрыть от атакующего с известным Кинжалом (автор)', () => {
+  const setup = (pAtt: number) => {
+    let s = scenario({ players: [{ hand: ['net'], prof: 'doctor' }, { hand: ['dagger', 'hammer'] }, { hand: ['whip'] }, { hand: ['rum'] }], current: 1 });
+    const bot: any = new Bot(P(0), {});
+    bot.decide(getPlayerView(s, P(0)));
+    bot.items.gained(P(1), 'dagger');
+    if (pAtt > 0.5) for (let i = 0; i < 6; i++) bot.b.sameTeam(P(0), P(1), 50);
+    s = act(s, P(1), { type: 'attack', target: P(2) });
+    for (let i = 0; i < 5 && s.prompt && !s.prompt.players.includes(P(0)); i++) s = act(s, s.prompt.players[0], s.prompt.kind === 'support' ? { type: 'support', side: 'none' } : { type: 'ok' });
+    return bot.decide(getPlayerView(s, P(0)));
+  };
+  it('не знаю атакующего — встаю за защищающегося', () => {
+    expect(setup(0)).toMatchObject({ type: 'support', side: 'def' });
+  });
+  it('атакующий — мой уверенный союзник — не прикрываю', () => {
+    expect(setup(1)).not.toMatchObject({ side: 'def' });
+  });
+});
