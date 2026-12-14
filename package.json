@@ -4,6 +4,7 @@
   "workspaces": ["packages/*"],
   "scripts": {
     "test": "npm test -w @kareta/engine && npm test -w @kareta/server",
+    "coverage": "npm run coverage -w @kareta/engine && npm run coverage -w @kareta/server",
     "typecheck": "npm run typecheck -w @kareta/engine && npm run typecheck -w @kareta/server && npm run typecheck -w @kareta/client",
     "build": "npm run build -w @kareta/client",
     "start": "npm run build && npm start -w @kareta/server",

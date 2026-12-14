@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests with coverage
+        run: npm run coverage
+      - name: Build client
+        run: npm run build
+      - name: Coverage summary
+        if: always()
+        run: |
+          node -e '
+            const out = ["### Coverage", "", "| Package | Lines | Branches | Functions |", "|---|---|---|---|"];
+            for (const p of ["engine", "server"]) {
+              try {
+                const t = require(`./packages/${p}/coverage/coverage-summary.json`).total;
+                out.push(`| ${p} | ${t.lines.pct}% | ${t.branches.pct}% | ${t.functions.pct}% |`);
+              } catch { out.push(`| ${p} | n/a | n/a | n/a |`); }
+            }
+            console.log(out.join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: packages/*/coverage/

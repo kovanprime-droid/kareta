@@ -1,5 +1,7 @@
 # Карета — онлайн-версия настольной игры (рабочее название)
 
+[![CI](https://github.com/kovanprime-droid/kareta/actions/workflows/ci.yml/badge.svg)](https://github.com/kovanprime-droid/kareta/actions/workflows/ci.yml)
+
 Монорепозиторий на TypeScript.
 
 - `packages/engine` — движок правил. Схема «состояние + действие → новое состояние», без браузера и сети.
@@ -116,3 +118,9 @@ npm test             # автотесты движка и сервера
 npm run typecheck    # проверка типов
 FUZZ_GAMES=1000 npm test   # больше случайных партий
 ```
+
+
+## Тесты и CI
+
+- `npm test` — все автотесты, `npm run coverage` — они же с отчётом о покрытии кода (HTML в папке `coverage/`).
+- GitHub Actions на каждый push в `main` и каждый PR: проверка типов, тесты с покрытием, сборка клиента. Сводка покрытия — на странице запуска, полный отчёт — в артефакте `coverage-report`.
