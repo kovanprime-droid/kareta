@@ -30,6 +30,7 @@ export function logText(e: E, nm: (id: string) => string): string {
     case 'profession': {
       let t = `${p(e.player)} вскрывает профессию «${profName(e.profession)}»`;
       if (e.target) t += `, цель: ${p(e.target)}`;
+      if (e.named) t += `, называет «${logCard(e.named)}»`;
       if (e.kind) t += e.kind === 'affiliation' ? ' (смотрит принадлежность)' : ' (смотрит багаж)';
       if (e.winner) t += `, победитель: ${e.winner === 'att' ? 'атакующий' : 'защищающийся'}`;
       return t;
