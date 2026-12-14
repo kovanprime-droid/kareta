@@ -1002,6 +1002,12 @@ export class Bot {
       const pt = this.profTrade(v);
       if (pt) options.push(pt);
     }
+    // Автор: у команды нет Сумки и нет сил её отбить — ходим на союзника в ничью (атакующий добирает карту).
+    if (main.includes('attack') && v.deckCount > 0 && this.teamBags(v) < 0.5 && (!atk || atk.pWin < 0.6)) {
+      const ally = this.others(v).filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.pAlly(b) - this.pAlly(a))[0];
+      // Ничья с союзником важнее пустого обмена, но не полезного (Сумка, плохое противнику, свой предмет собирающему).
+      if (ally) options.push({ a: { type: 'attack', target: ally }, score: 2 });
+    }
     options.sort((x, y) => y.score - x.score);
     if (options.length && options[0].score > 0.5) {
       const a = options[0].a;
@@ -1200,6 +1206,32 @@ export class Bot {
     return null;
   }
 
+  /**
+   * Порядок карт для обязательного ответа противнику (автор): 1 — отдаю первым, 8 — держу до последнего.
+   */
+  private forcedGiveRank(id: string, v: PlayerView): number {
+    if (BAD.has(id) || id === 'bribe') return 1;
+    if (['brick', 'hammer', 'monocle', 'privilege'].includes(id)) return 2;
+    if (['compass', 'sextant', 'casket', 'mirror'].includes(id)) return 3;
+    if (VICTORY[id] === this.myOrg) return v.me!.hand.filter((c) => VICTORY[c.id] === this.myOrg).length >= 3 ? 8 : 4;
+    if (id === 'throwing_knives' || id === 'whip') return 5;
+    if (id === 'dagger' || id === 'gloves') return 6;
+    if (RETURNS.has(id) || id === 'poison_ring') return 7;
+    if (BAGS[id] || VICTORY[id]) return 8;
+    return 4;
+  }
+
+  /** Игрок уже смотрел кого-то (Монокль, Шпион, Грамота, победа в стычке). */
+  private lookedAny(p: PlayerId): boolean {
+    for (const k of this.looked) if (k.startsWith(p + '|')) return true;
+    return false;
+  }
+
+  /** Начало партии: никто никого толком не знает (автор: копить карты, разовое не тратить). */
+  private early(): boolean {
+    return this.b!.bestTeam().p < 0.6;
+  }
+
   /** Перекупщик: добавляю свою самую плохую для нас карту (она уйдёт противнику). */
   private resellerAdd(v: PlayerView): string {
     const hand = v.me!.hand.filter((c) => c.id !== 'lock' && c.id !== 'will' && !(c.id === 'bribe' && v.me!.bribe));
@@ -1343,7 +1375,8 @@ export class Bot {
       // Союзнику — раньше, только если обмен полезный: Сумка, свой предмет, смена профессии.
       const ba = bestAlly.a as Extract<Action, { type: 'trade' }>;
       const ac = hand.find((x) => x.uid === ba.uid)!;
-      const useful = (BAGS[ac.id] && v.deckCount > 0) || VICTORY[ac.id] === this.myOrg || this.profFixBonus(ac.id, ba.partner, v) > 0;
+      // Свой победный предмет — полезен союзнику, только если собирает он (партия 31: Ключ туда-обратно).
+      const useful = (BAGS[ac.id] && v.deckCount > 0) || (VICTORY[ac.id] === this.myOrg && this.collector(v) === ba.partner) || this.profFixBonus(ac.id, ba.partner, v) > 0;
       if (!useful && BAD.has(bc.id) && this.pAlly(b.partner) < 0.15) return best;
       // Оценка — своя, а не от сброса: иначе обмен с союзником перебивает выгодную атаку (партия 12).
       if (this.pAlly(b.partner) <= 0.85 && (BAD.has(bc.id) || best.score - bestAlly.score < 6))
@@ -1445,6 +1478,16 @@ export class Bot {
         return { uid, s };
       })
       .sort((a, b) => b.s - a.s);
+    // Автор (партия 29–36): ответ уверенному противнику обязателен — отдаю по порядку, от ненужного к ценному.
+    if (!priv.canRefuse && pA < 0.15 && legal.length >= priv.count) {
+      const ranked = legal
+        .map((uid) => ({ uid, r: this.forcedGiveRank(handById.get(uid)!.id, v), val: this.value(handById.get(uid)!.id, this.myOrg, v) }))
+        .sort((a, b) => a.r - b.r || a.val - b.val);
+      const uids = ranked.slice(0, priv.count).map((x) => x.uid);
+      const c0 = handById.get(uids[0])!;
+      this.myTradeCard = { id: c0.id, partner: from };
+      return { type: 'respond', uids };
+    }
     const resp = scored.slice(0, priv.count).map((x) => x.uid);
     const gain = this.value(offered.id, this.myOrg, v, mine) + (offered.id === 'monocle' || offered.id === 'privilege' ? -1.5 * (1 - pA) : 0);
     const respCost = scored.slice(0, priv.count).reduce((s, x) => s + x.s, 0);
@@ -1524,9 +1567,15 @@ export class Bot {
 
   private onSupport(v: PlayerView, pub: any, priv: any): Action {
     const sides: string[] = priv.sides;
-    if (sides.length === 1) return { type: 'support', side: sides[0] as any };
     const att: PlayerId = pub.attacker;
     const def: PlayerId = pub.defender;
+    if (sides.length === 1) {
+      // Взятка заставляет поддержать противника против союзника — отменяю бой Священником (автор).
+      const forced = sides[0] === 'att' ? att : sides[0] === 'def' ? def : null;
+      const otherMain = forced === att ? def : att;
+      if (priv.priest && forced && this.pAlly(forced) < 0.3 && this.pAlly(otherMain) > 0.7) return { type: 'playProfession' };
+      return { type: 'support', side: sides[0] as any };
+    }
     const pa = this.pAlly(att);
     const pd = this.pAlly(def);
     // Священник: отменить стычку, если противник атакует союзника, похоже, побеждает (с учётом известных
@@ -1545,6 +1594,7 @@ export class Bot {
   private onDefenderPriest(v: PlayerView, pub: any, priv: any): Action {
     if (!priv.priest) return { type: 'ok' };
     const att: PlayerId = pub.attacker;
+    if (this.pAlly(att) > 0.85) return { type: 'ok' }; // союзник ходит в ничью ради карты
     const est = this.combatEstimate(att, this.id, v);
     // Автор (партия 27): Священник в защите — если, скорее всего, проигрываю (известные боевые предметы, Кольцо с ядом
     // у атакующего) и теряю ценное: любой победный предмет (свой или противника), Сумку или боевой предмет.
@@ -1627,6 +1677,13 @@ export class Bot {
     const mineT = t[want];
     const theirT = t[want === 'att' ? 'def' : 'att'];
     const role = this.myCombatSide(c);
+    // Стычка двух уверенных союзников — это ход в ничью ради карты (автор): ничего не играем.
+    const allyOrMe = (p: PlayerId) => p === this.id || this.pAlly(p) > 0.85;
+    if (allyOrMe(c.attacker) && allyOrMe(c.defender)) return { type: 'ok' };
+    // Начало партии (автор): копим карты — разовое и Врача не тратим. Но если на меня напал игрок,
+    // который уже кого-то смотрел, проигрывать ему рискованно: трачу, чтобы не проиграть (ничьей достаточно).
+    const early = this.early();
+    const threat = role === 'def' && this.lookedAny(c.attacker);
     const forced = c.forcedWinner as PlayerId | null;
     const wantedPlayer = want === 'att' ? c.attacker : c.defender;
     const otherPlayer = want === 'att' ? c.defender : c.attacker;
@@ -1647,7 +1704,7 @@ export class Bot {
       const lossValuable = wantedPlayer === this.id
         ? v.me!.hand.some((x) => this.isValuable(x.id))
         : this.pAlly(wantedPlayer) > 0.8 && (this.items.expected(wantedPlayer, (x) => this.isValuable(x)) >= 0.5 || this.hand(v, wantedPlayer) >= 4);
-      if (doc && this.pAlly(otherPlayer) < 0.3 && lossValuable) return { type: 'playProfession' };
+      if (doc && this.pAlly(otherPlayer) < 0.3 && lossValuable && (!early || this.lookedAny(c.attacker))) return { type: 'playProfession' };
       return { type: 'ok' };
     }
 
@@ -1660,7 +1717,7 @@ export class Bot {
     // Стараемся победить и в защите (автор): ничья защищающемуся ничего не даёт, а победа в защите — лучший исход
     // (противник потратил ход и проиграл, а победитель смотрит карту или багаж). К тому же ничью может забрать
     // Кольцо с ядом атакующего (партия 21: Гамма держал Перчатки, Слав дважды взял ничью Кольцом).
-    const losing = theirT >= mineT;
+    const losing = early && threat ? theirT > mineT : theirT >= mineT;
     if (!losing || forced === wantedPlayer) return { type: 'ok' };
     // Кольцо с ядом спасёт ничью позже: если я главный и с Кольцом, а сейчас ничья — ждём.
     if (t.att === t.def && (role === 'att' || role === 'def') && v.me!.hand.some((x) => x.id === 'poison_ring')) return { type: 'ok' };
@@ -1696,6 +1753,7 @@ export class Bot {
     const keepDeck = want === 'att' && this.waitDeck(v);
     for (const o of opts) {
       if (keepDeck && o.kind === 'item' && RETURNS.has(o.id)) continue;
+      if (early && !threat && o.kind === 'item' && RETURNS.has(o.id)) continue;
       let gain = 0;
       let params: any = {};
       switch (o.id) {
