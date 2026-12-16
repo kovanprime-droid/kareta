@@ -1761,7 +1761,9 @@ export class Bot {
     // Кольцо с ядом спасёт ничью позже: если я главный и с Кольцом, а сейчас ничья — ждём.
     if (t.att === t.def && (role === 'att' || role === 'def') && v.me!.hand.some((x) => x.id === 'poison_ring')) return { type: 'ok' };
     // Сколько не хватает: где достаточно ничьей (начало, угрожающий атакующий) — до ничьей, иначе до победы.
-    const deficit = theirT - mineT + (early && threat ? 0 : 1);
+    // Кольцо с ядом у нашего бойца — ничья его (автор, партия 51): ничьей достаточно.
+    const ringOurs = wantedPlayer === this.id ? v.me!.hand.some((x) => x.id === 'poison_ring') : this.items.expected(wantedPlayer, (x) => x === 'poison_ring') >= 0.7;
+    const deficit = theirT - mineT + ((early && threat) || ringOurs ? 0 : 1);
     // Бои разыгрываем с минимальными затратами (автор): если у нашего главного бойца известно Кольцо с ядом
     // (а сейчас ничья) или своя прибавка закрывает разрыв — ничего не играю, пусть играет он.
     if (wantedPlayer !== this.id) {
@@ -1770,7 +1772,9 @@ export class Bot {
       // Ждём своего бойца, только пока он сам не ответил в этом окне: бот откладывает ответ, а не говорит «ок»
       // (иначе его «ок» окончательный). Боец уже пропустил — прибавки не будет, играю сам
       // (партия 14: Эпсилон ждал Двойника от kovan, а тот его не сыграл, и Метательные ножи остались в руке).
-      if (this.sureBoost(wantedPlayer, want, v) >= deficit) {
+      // Уже сыгранное бойцом в этой стычке не ждём повторно (партия 51: ждал Головореза kovan, а он уже сыгран).
+      const usedHere = ((c.played ?? []) as any[]).filter((e) => e.owner === wantedPlayer && ['dagger', 'gloves', 'thug', 'grand_master'].includes(e.id)).length;
+      if (this.sureBoost(wantedPlayer, want, v) - usedHere >= deficit) {
         if (!v.prompt!.players.includes(wantedPlayer)) {
           // боец ответил — дальше по общим правилам
         } else {
@@ -1788,7 +1792,7 @@ export class Bot {
       net: 1.5, weather_vane: 1.6, hypnotist: 1.2, leader: 1.2, shotgun: 2,
       illusionist: 2.5, duelist: 3, poison_mixer: 6,
     };
-    const candidates: { a: Action; gain: number; cost: number }[] = [];
+    const candidates: { id: string; a: Action; gain: number; cost: number }[] = [];
     // Победа ждёт пустой колоды: в атаке не играю предметы, которые возвращаются в колоду. Отбиваться — можно (автор).
     const keepDeck = want === 'att' && this.waitDeck(v);
     for (const o of opts) {
@@ -1847,7 +1851,7 @@ export class Bot {
         default:
           continue;
       }
-      candidates.push({ a: o.kind === 'item' ? { type: 'playItem', uid: o.uid, params } : { type: 'playProfession', params }, gain, cost: cost[o.id] ?? 2 });
+      candidates.push({ id: o.id, a: o.kind === 'item' ? { type: 'playItem', uid: o.uid, params } : { type: 'playProfession', params }, gain, cost: cost[o.id] ?? 2 });
     }
     if (!candidates.length) return { type: 'ok' };
     // Сначала то, что закрывает разрыв, из этого — самое дешёвое; иначе — лучшее соотношение.
@@ -1855,7 +1859,12 @@ export class Bot {
     if (enough.length) return enough[0].a;
     // Автор (партия 40): всего, что у меня есть, не хватает даже вместе — ничего не играю, берегу карты
     // (Гамма сыграл Двойника при 1:3, проигрыш остался проигрышем).
-    if (candidates.reduce((s, x) => s + x.gain, 0) < deficit) return { type: 'ok' };
+    if (candidates.reduce((s, x) => s + x.gain, 0) < deficit) {
+      // Многоразовые профессии (Телохранитель, Головорез, Великий мастер) ничего не тратят — играю всегда,
+      // остальное может добавить союзник (автор, партия 51).
+      const free = candidates.find((x) => x.id === 'bodyguard' || x.id === 'thug' || x.id === 'grand_master');
+      return free ? free.a : { type: 'ok' };
+    }
     candidates.sort((a, b) => b.gain / b.cost - a.gain / a.cost);
     return candidates[0].a;
   }
