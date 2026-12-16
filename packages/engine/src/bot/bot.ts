@@ -17,6 +17,9 @@ export interface BotOptions {
 export const EV: Record<string, number> = {
   support: 2.4,
   supportAgainst: 0.5,
+  // Автор (партия 47): поддержавший ещё никого не смотрел — слабый сигнал.
+  supportBlind: 1.25,
+  supportAgainstBlind: 0.85,
   attack: 0.8, // Автор: в начале все нападают на всех ради ничьей — атака мало что говорит
   tradeOffer: 1.05,
   // Обмен состоялся между двумя другими игроками (обе стороны согласились).
@@ -254,8 +257,11 @@ export class Bot {
           this.shownTo.add(mine);
           break;
         }
-        b.sameTeam(pl, mine, EV.support, true);
-        b.sameTeam(pl, theirs, EV.supportAgainst, true);
+        // Автор (партия 47): поддержка от того, кто ещё никого не смотрел, — слабый сигнал: он сам гадает
+        // (Бета встал за Альфу при 61%, и Альфа отдал ему Сумку).
+        const blind = this.early() && !this.lookedAny(pl);
+        b.sameTeam(pl, mine, blind ? EV.supportBlind : EV.support, true);
+        b.sameTeam(pl, theirs, blind ? EV.supportAgainstBlind : EV.supportAgainst, true);
         break;
       }
       case 'quietFull':
