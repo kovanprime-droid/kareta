@@ -64,3 +64,25 @@ describe('Бот: партия 43 (автор)', () => {
     expect(bot.wantedSide({ ...c, supporters: [{ p: P(0), side: 'att' }] })).toBe('att');
   });
 });
+
+describe('Бот: партия 47 (автор)', () => {
+  const run = (looked: boolean) => {
+    let s = scenario({ players: [{ hand: ['net'], prof: 'doctor' }, { hand: ['dagger'] }, { hand: ['whip'] }, { hand: ['rum'] }], current: 1 });
+    const bot: any = new Bot(P(0), {});
+    bot.decide(getPlayerView(s, P(0)));
+    if (looked) bot.looked.add(`${P(3)}|${P(2)}`);
+    s = act(s, P(1), { type: 'attack', target: P(2) });
+    for (let i = 0; i < 6 && s.prompt && s.prompt.kind !== 'window'; i++) {
+      const who = s.prompt.players[0];
+      s = act(s, who, s.prompt.kind === 'support' ? { type: 'support', side: who === P(3) ? 'att' : 'none' } : { type: 'ok' });
+    }
+    bot.decide(getPlayerView(s, P(0)));
+    return bot.b.pSame(P(3), P(1));
+  };
+  it('поддержка от того, кто ещё никого не смотрел, — слабый сигнал', () => {
+    const blind = run(false);
+    const seen = run(true);
+    expect(blind).toBeLessThan(0.6);
+    expect(seen).toBeGreaterThan(blind + 0.1);
+  });
+});
