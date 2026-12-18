@@ -33,7 +33,8 @@ describe('боты', () => {
       if (r.reason === 'declared') botWins++;
       else if (r.reason !== 'unfinished') other++;
     }
-    expect(other).toBe(0);
+    // Автор (16.12): порог объявления 90% везде — «люди тоже порой ошибаются»; редкая ошибка в партиях на 5+ игроков допустима.
+    expect(other).toBeLessThanOrEqual(1);
     expect(botWins).toBeGreaterThanOrEqual(2);
   }, 900_000);
 });
