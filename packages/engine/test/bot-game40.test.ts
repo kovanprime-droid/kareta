@@ -86,3 +86,30 @@ describe('Бот: партия 47 (автор)', () => {
     expect(seen).toBeGreaterThan(blind + 0.1);
   });
 });
+
+describe('Бот: партия 53 (автор)', () => {
+  it('ответ союзнику без Сумки: смена профессии важнее нашего победного предмета', () => {
+    let s = scenario({ players: [{ hand: ['dagger'], prof: 'spy', aff: 'B' }, { hand: ['chaplet', 'victory_b', 'hammer'], aff: 'B' }, { hand: ['whip'], aff: 'A' }, { hand: ['rum'], aff: 'A' }], deck: [], deckExact: true });
+    const bot: any = new Bot(P(1), {});
+    bot.decide(getPlayerView(s, P(1)));
+    for (let i = 0; i < 6; i++) bot.b.sameTeam(P(1), P(0), 50);
+    // профессия союзника открыта и использована
+    s.players[0].profession.revealed = true;
+    s.players[0].profession.used = true;
+    bot.usedProf.add(P(0));
+    s = act(s, P(0), { type: 'trade', partner: P(1), uid: uid(s, P(0), 'dagger') });
+    expect(bot.decide(getPlayerView(s, P(1)))).toMatchObject({ type: 'respond', uids: [uid(s, P(1), 'chaplet')] });
+  });
+
+  it('союзник только что отдал мне наш победный предмет — обратно не возвращаю', () => {
+    const s = scenario({ players: [{ hand: ['net'], aff: 'B' }, { hand: ['victory_b', 'hammer'], aff: 'B', prof: 'doctor' }, { hand: ['whip'], aff: 'A' }, { hand: ['rum'], aff: 'A' }] });
+    const bot: any = new Bot(P(1), {});
+    const v = getPlayerView(s, P(1));
+    bot.decide(v);
+    for (let i = 0; i < 6; i++) bot.b.sameTeam(P(1), P(0), 50);
+    for (let i = 0; i < 6; i++) bot.b.sameTeam(P(1), P(2), 0.02);
+    const before = bot.giveScore('victory_b', P(0), v);
+    bot.gotFrom.set('victory_b', { from: P(0), turn: v.turnNumber });
+    expect(bot.giveScore('victory_b', P(0), v)).toBeLessThan(before - 10);
+  });
+});
