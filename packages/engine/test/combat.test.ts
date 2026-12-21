@@ -266,6 +266,7 @@ describe('Стычка (спецификация 5)', () => {
     expect((s.stack[0] as any).step).toBe('end');
     expect(lastLog(s, 'winnerChoice')).toBeUndefined();
     expect(hand(s, P(0))).toEqual(['dagger']);
+    expect(lastLog(s, 'doctorCancel')).toMatchObject({ player: P(3) });
   });
 
   it('Ром отменяет Врача; профессия считается использованной', () => {
@@ -278,6 +279,7 @@ describe('Стычка (спецификация 5)', () => {
     expect(pl(s, P(3)).profession).toMatchObject({ revealed: true, used: true });
     s = okAll(s);
     expect(s.prompt?.kind).toBe('winnerChoice');
+    expect(lastLog(s, 'doctorCancel')).toBeUndefined();
   });
 
   it('решение 8.6: сыгравший профессию не участвует в окне Рома', () => {

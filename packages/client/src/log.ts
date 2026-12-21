@@ -35,6 +35,7 @@ export function logText(e: E, nm: (id: string) => string): string {
       if (e.winner) t += `, победитель: ${e.winner === 'att' ? 'атакующий' : 'защищающийся'}`;
       return t;
     }
+    case 'doctorCancel': return `🩺 Врач ${p(e.player)}: последствия стычки отменены, никто ничего не забирает`;
     case 'professionChanged': return `${p(e.player)} меняет профессию`;
     case 'professionDeckReshuffled': return 'Колода профессий закончилась: сброс перемешан в новую колоду';
     case 'imitated': return `🎭 ${p(e.player)} — Подражатель: копирует «${profName(e.profession)}» у ${p(e.target)}`;

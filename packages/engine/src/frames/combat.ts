@@ -401,6 +401,7 @@ export function applyCombatProfession(s: GameState, pf: Frame, cancelled: boolea
       return;
     case 'doctor':
       f.doctor = true;
+      addLog(s, { type: 'doctorCancel', player: pid });
       f.step = 'cleanup';
       f.endNow = true; // ход активного игрока заканчивается
       return;
