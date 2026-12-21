@@ -610,6 +610,14 @@ export class Bot {
     return n;
   }
 
+  /** Сколько наших победных предметов (Сумка — при пустой колоде) у меня и у уверенных союзников, по моим сведениям. */
+  private teamOwnItems(v: PlayerView): number {
+    const own = (id: string) => VICTORY[id] === this.myOrg || (BAGS[id] === this.myOrg && v.deckCount === 0);
+    let n = v.me!.hand.filter((c) => own(c.id)).length;
+    for (const p of this.others(v)) if (this.pAlly(p) > 0.85) n += this.items.expected(p, own);
+    return n;
+  }
+
   /**
    * Кто в команде собирает наши победные предметы и потом объявляет победу.
    * Правило одно для всех ботов команды: кто уже держит 2+ своих предмета — тот и собирает,
@@ -1009,6 +1017,13 @@ export class Bot {
     // Автор (партия 24): без уверенного перевеса не атакуем ради ничьей/карты — её можно взять обменом.
     // Не вредный обмен тогда важнее; пропуск — всё равно последний.
     if (tr && atk && v.deckCount > 0 && atk.pWin < 0.6 && this.safeTrade(tr, v)) tr.score = Math.max(tr.score, atk.score + 0.1);
+    // Автор (партия 54): у меня и у уверенных союзников нет ни одного нашего победного предмета —
+    // пустой обмен к победе не ведёт. Атакую противника, если уверен в своих силах (перевес, не ничья).
+    // Боёвку союзнику-атакующему (синергия, партия 37) это правило не перебивает.
+    const synergy = tr?.a.type === 'trade' && this.pAlly(tr.a.partner) > 0.85 && this.isAttacker(tr.a.partner, v) &&
+      COMBAT_ITEMS.has(v.me!.hand.find((c) => c.uid === (tr.a as any).uid)?.id ?? '');
+    if (atk && !synergy && atk.pWin >= 0.5 && this.pAlly((atk.a as any).target) < 0.25 && this.teamOwnItems(v) < 0.5)
+      atk.score = Math.max(atk.score, (tr?.score ?? 0) + 0.1, 1);
     if (tr) options.push(tr);
     if (atk) options.push(atk);
     if (main.includes('trade')) {

@@ -802,7 +802,7 @@ function Reveal({ g, nm, onPeekDone }: { g: PlayerView; nm: (id: string) => stri
   );
 }
 
-const NOTICE_TYPES = new Set(['winnerTookNothing', 'willGiven', 'imitatorAlly', 'rum', 'hammer']);
+const NOTICE_TYPES = new Set(['doctorCancel', 'winnerTookNothing', 'willGiven', 'imitatorAlly', 'rum', 'hammer']);
 
 /** Итог стычки, который должны увидеть все: победитель ничего не взял / проигравший отдал Завещание. */
 function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) {
@@ -823,7 +823,11 @@ function CombatNotice({ g, nm }: { g: PlayerView; nm: (id: string) => string }) 
     <div className="overlay" onClick={() => setShown(null)}>
       <div className="reveal" onClick={(ev) => ev.stopPropagation()}>
         <div className="reveal-title">
-          {e.type === 'hammer' ? (
+          {e.type === 'doctorCancel' ? (
+            <>
+              🩺 <b>{nm(e.player)}</b> играет Врача: последствия стычки отменены
+            </>
+          ) : e.type === 'hammer' ? (
             <>
               ⚒ <b>{nm(e.player)}</b> использует Молот
             </>
