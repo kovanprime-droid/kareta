@@ -1499,6 +1499,7 @@ export class Bot {
     // Ответ: самые выгодные для команды карты.
     // Взятку союзнику в ответ не отдаём совсем (решение автора от 10.12).
     const hasBag = v.deckCount > 0 && legal.some((uid) => BAGS[handById.get(uid)!.id]);
+    const hasFx = legal.some((uid) => TRADE_EFFECT.has(handById.get(uid)!.id));
     const scored = legal
       .filter((uid) => !(handById.get(uid)!.id === 'bribe' && pA > 0.5))
       .map((uid) => {
@@ -1506,6 +1507,13 @@ export class Bot {
         let s = this.giveScore(c.id, from, v);
         // Союзник просит (предложил не свой предмет), а у меня один свой предмет — отдаю ему.
         if (VICTORY[c.id] === this.myOrg && from === this.collector(v) && from !== this.id && pA > 0.85) s += 4;
+        if (VICTORY[c.id] && pA > 0.85) {
+          // Автор (партии 58, 63): не пинг-понг — победный предмет, который этот союзник только что отдал мне, в ответ не возвращаю.
+          const got = this.gotFrom.get(c.id);
+          if (got && got.from === from && v.turnNumber - got.turn <= 8) s -= 25;
+          // У меня 2+ наших предмета — коплю, отдаю только если это лучший из вариантов.
+          if (VICTORY[c.id] === this.myOrg && mine >= 2) s -= 8;
+        }
         if (c.id === 'monocle') s += 6 * this.uncertainty(from);
         if (c.id === 'privilege') s += this.privilegeGain(from, v) * (2 + 2 * this.uncertainty(from));
         // Отвечать той же картой (Кубок на Кубок) — пустой обмен.
@@ -1525,6 +1533,12 @@ export class Bot {
         return { uid, s };
       })
       .sort((a, b) => b.s - a.s);
+    // Автор (партии 58, 63): союзнику в ответ карта с обменным свойством лучше победного предмета.
+    if (pA > 0.85 && hasFx) {
+      const fxBest = Math.max(...scored.filter((x) => TRADE_EFFECT.has(handById.get(x.uid)!.id)).map((x) => x.s));
+      for (const x of scored) if (VICTORY[handById.get(x.uid)!.id]) x.s = Math.min(x.s, fxBest - 1);
+      scored.sort((a, b) => b.s - a.s);
+    }
     // Автор (партия 29–36): ответ уверенному противнику обязателен — отдаю по порядку, от ненужного к ценному.
     if (!priv.canRefuse && pA < 0.15 && legal.length >= priv.count) {
       const ranked = legal

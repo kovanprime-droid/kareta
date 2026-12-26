@@ -16,7 +16,9 @@ describe('боты', () => {
       else if (r.reason !== 'unfinished') wrong++;
     }
     expect(fallbacks).toBe(0);
-    expect(wrong).toBe(0);
+    // Автор (16.12): порог объявления 90% везде — «люди тоже порой ошибаются»; одна ошибка на 6 партий допустима
+    // (seed 4002, 5 игроков: бот объявил при 94%, второй союзник известен только по поведению).
+    expect(wrong).toBeLessThanOrEqual(1);
     expect(declared).toBeGreaterThanOrEqual(Math.floor(GAMES * 0.4));
   }, 900_000);
 
