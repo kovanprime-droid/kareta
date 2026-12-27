@@ -161,6 +161,10 @@ export class Bot {
   private lostTo = new Map<PlayerId, { turn: number; boost: number }>();
   /** От кого и на каком ходу пришла карта (по id), чтобы не гонять её туда-обратно. */
   private gotFrom = new Map<string, { from: PlayerId; turn: number }>();
+  /** Победы игроков в стычках, где они атаковали: номера ходов (автор, партия 64: Кандалы сильному атакующему). */
+  private attackWins = new Map<PlayerId, number[]>();
+  /** Кандалы мне отдал союзник-атакующий: держу их у себя, ему не возвращаю (автор, партия 64). */
+  private shacklesFor: PlayerId | null = null;
   private view: PlayerView | null = null;
 
   constructor(id: PlayerId, opts: BotOptions = {}) {
@@ -229,6 +233,10 @@ export class Bot {
         break;
       case 'combatResult':
         // Проиграл, нападая, — запоминаем: на этого игрока без нового преимущества не идём (автор).
+        if (e.winner && e.winner === e.attacker) {
+          const w = P(e.attacker);
+          this.attackWins.set(w, [...(this.attackWins.get(w) ?? []), e.turn as number]);
+        }
         if (e.attacker === me && e.winner !== me) this.lostTo.set(P(e.defender), { turn: e.turn as number, boost: this.view ? this.myBoost('att', this.view) : 0 });
         break;
       case 'combatEnd':
@@ -474,6 +482,7 @@ export class Bot {
         const from = P(e.from);
         const card = e.card as string;
         this.gotFrom.set(card, { from, turn: this.view?.turnNumber ?? 0 });
+        if (card === 'shackles') this.shacklesFor = this.b && this.pAlly(from) > 0.85 ? from : null;
         this.items.lostKnown(from, card);
         // Сам выбор карты в обмене — свидетельство; при пределе руки и т.п. — слабее.
         const strong = this.trade !== null && (this.trade.from === from || this.trade.to === from);
@@ -590,7 +599,8 @@ export class Bot {
       case 'corrosion':
         return holderItems > 0 ? -5 : -4;
       case 'shackles':
-        return -4;
+        // Держу Кандалы за союзника-атакующего — сливаю их последними из плохих (автор, партия 64).
+        return this.shacklesFor && this.view?.me?.hand.some((c) => c.id === 'shackles') ? -3 : -4;
       case 'broken_mirror':
         return -3.5;
       // Замок: от него почти не избавиться — большую часть игры худшая карта; в эндшпиле хуже Коррозия и Жемчужина (автор, партия 24).
@@ -655,6 +665,8 @@ export class Bot {
     if (id === 'bribe' && !v.me!.bribe) s += (1 - pA) * 2; // подкупленный противник обязан поддержать
     // Плохую карту союзнику не суём: она мешает ему и сбивает его с толку.
     if (BAD.has(id)) s -= pA * 4;
+    // Кандалы держу за союзника-атакующего: союзникам их не отдаю (автор, партия 64).
+    if (id === 'shackles' && this.shacklesFor && pA > 0.5) s -= 50;
     // Свой победный предмет — собирающему союзнику.
     if (VICTORY[id] === this.myOrg || (BAGS[id] === this.myOrg && v.deckCount === 0)) {
       const col = this.collector(v);
@@ -1000,6 +1012,14 @@ export class Bot {
       const early = this.earlyTurn(v, main);
       if (early) return early;
     }
+    // Автор (партия 64): Кандалы. Я сильный атакующий — передаю их уверенному союзнику; иначе — сильному атакующему противнику,
+    // чтобы его остановить (это важнее Сумки союзнику).
+    const sh = main.includes('trade') ? v.me!.hand.find((c) => c.id === 'shackles') : undefined;
+    if (sh) {
+      const ally = this.strongAttacker(v) ? this.others(v).filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.pAlly(b) - this.pAlly(a))[0] : undefined;
+      const to = ally ?? this.strongEnemyAttacker(v);
+      if (to) options.push({ a: { type: 'trade', partner: to, uid: sh.uid }, score: 40 });
+    }
     // Автор (партия 28): победа команды ждёт только пустой колоды — бессмысленных атак не делаем, добираем карты.
     const atk = main.includes('attack') && !this.waitDeck(v) ? this.bestAttack(v) : null;
     const tr = main.includes('trade') ? this.bestTrade(v, atk?.score ?? -Infinity) : null;
@@ -1053,11 +1073,38 @@ export class Bot {
     return main.includes('pass') ? { type: 'pass' } : { type: 'endTurn' };
   }
 
+  /** Я сильный атакующий: атакующая профессия или сильный расклад (Кинжал у меня, Метательные ножи у союзника и т.п.) — автор, партия 64. */
+  private strongAttacker(v: PlayerView): boolean {
+    const prof = this.myProf(v);
+    if (prof === 'thug' || prof === 'duelist' || prof === 'hypnotist' || prof === 'leader') return true;
+    let n = this.myBoost('att', v);
+    for (const p of this.others(v)) {
+      if (this.pAlly(p) <= 0.85) continue;
+      const has = (id: string) => (this.items.expected(p, (x) => x === id) >= 0.8 ? 1 : 0);
+      n += has('throwing_knives') + has('net');
+    }
+    return n >= 2;
+  }
+
+  /** Уверенный противник, который как атакующий выиграл 2+ стычки за последние 10 ходов (автор, партия 64). */
+  private strongEnemyAttacker(v: PlayerView): PlayerId | undefined {
+    let best: PlayerId | undefined;
+    let bestN = 1;
+    for (const p of this.others(v)) {
+      if (this.pAlly(p) >= 0.15) continue;
+      const n = (this.attackWins.get(p) ?? []).filter((t) => v.turnNumber - t <= 10).length;
+      if (n > bestN) { best = p; bestN = n; }
+    }
+    return best;
+  }
+
   /** Ход в начале партии (состав неизвестен): только атака ради ничьей; Кандалы — сбросить. */
   private earlyTurn(v: PlayerView, main: string[]): Action | null {
     const sh = v.me!.hand.find((c) => c.id === 'shackles');
     if (sh && main.includes('trade') && !main.includes('attack')) {
-      const to = this.others(v).sort((a, b) => this.pAlly(a) - this.pAlly(b))[0];
+      // Автор (партия 64): пока союзник неизвестен — случайному игроку (иначе двое перекидывают их друг другу).
+      const others = this.others(v);
+      const to = others[Math.floor(this.rng() * others.length)];
       this.myTradeCard = { id: sh.id, partner: to };
       const k = `${to}:${sh.id}`;
       this.offered.set(k, (this.offered.get(k) ?? 0) + 1);
@@ -1255,6 +1302,7 @@ export class Bot {
    * Порядок карт для обязательного ответа противнику (автор): 1 — отдаю первым, 8 — держу до последнего.
    */
   private forcedGiveRank(id: string, v: PlayerView): number {
+    if (id === 'shackles' && this.shacklesFor) return 1.5; // держу за союзника — последними из плохих (автор, партия 64)
     if (BAD.has(id) || id === 'bribe') return 1;
     if (['brick', 'hammer', 'monocle', 'privilege'].includes(id)) return 2;
     if (['compass', 'sextant', 'casket', 'mirror'].includes(id)) return 3;
