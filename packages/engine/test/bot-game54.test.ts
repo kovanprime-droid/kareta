@@ -23,8 +23,8 @@ describe('Бот: наших предметов в команде нет (авт
     }
     return { a: bot.decide(getPlayerView(s, P(0))), pW: bot.bestAttack(getPlayerView(s, P(0)))?.pWin };
   };
-  it('есть перевес (Кинжал и Перчатки) — атакует, а не меняется с союзником', () => {
-    const r = setup(['dagger', 'gloves', 'monocle']);
+  it('есть перевес (Кинжал и Двойник) — атакует, а не меняется с союзником', () => {
+    const r = setup(['dagger', 'shotgun', 'monocle']);
     expect(r.a.type).toBe('attack');
     expect([P(2), P(3)]).toContain(r.a.target);
   });
