@@ -1146,10 +1146,21 @@ export class Bot {
         return t ? { type: 'playProfession', params: { target: t } } : null;
       }
       case 'bureaucrat': {
-        const t = others.find((p) => {
-          const pl = v.players.find((x) => x.id === p)!;
-          return this.pAlly(p) < 0.3 && pl.professionRevealed && (PROF_RANK[pl.profession ?? ''] ?? 0) >= 5;
+        // Автор (партия 66): использованную разовую профессию противника не трогаю — это ему подарок.
+        // Цель — противник с открытой сильной неиспользованной профессией, либо уверенный союзник
+        // с потраченной разовой профессией (освежить, как Талмудом). Противник из Великой троицы — всегда он,
+        // иначе при обеих целях — 50/50.
+        const pl = (p: PlayerId) => v.players.find((x) => x.id === p)!;
+        const enemy = others.find((p) => {
+          const prof = pl(p).professionRevealed ? this.theirProf(p, v) : null;
+          return this.pAlly(p) < 0.3 && !!prof && (PROF_RANK[prof] ?? 0) >= 5;
         });
+        const ally = others.find((p) => {
+          const q = pl(p);
+          return this.pAlly(p) > 0.85 && q.professionRevealed && !!q.profession && profDef(q.profession).oncePerGame && this.usedProf.has(p);
+        });
+        let t = enemy ?? ally;
+        if (enemy && ally && !TRIO.has(this.theirProf(enemy, v) ?? '') && this.rng() < 0.5) t = ally;
         return t ? { type: 'playProfession', params: { target: t } } : null;
       }
       case 'unemployed':
