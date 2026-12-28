@@ -66,6 +66,7 @@ const ALLY_ITEMS = false;
 const TRIO = new Set(['priest', 'doctor', 'poison_mixer']);
 const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
 const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
+const LOOT_COMBAT = new Set(['dagger', 'gloves', 'poison_ring', 'shotgun', 'weather_vane', 'rum', 'net']);
 const SUPPORT_ITEMS = new Set(['throwing_knives', 'net', 'whip']);
 const COMBAT_ITEMS = new Set(['shotgun', 'weather_vane', 'net', 'rum', 'poison_ring', 'dagger', 'gloves', 'whip', 'throwing_knives']);
 const OWN_TURN = new Set(['unemployed', 'bureaucrat', 'thief', 'parliamentarian', 'clairvoyant', 'revolutionary', 'strategist', 'philosopher', 'spy']);
@@ -834,6 +835,9 @@ export class Bot {
     if (prof === 'grand_master' && role === 'def') n++;
     if (prof === 'bodyguard' && (role === 'supAtt' || role === 'supDef')) n++;
     if (prof === 'duelist' && (role === 'att' || role === 'def')) n += 0.5;
+    // Автор (партия 69): Предводитель переманивает защитника поддержки на сторону атаки; Флюгер обращает чужой предмет.
+    if (prof === 'leader' && role === 'att') n += 1;
+    if ((role === 'att' || role === 'def') && hand.includes('weather_vane')) n += 0.5;
     return n;
   }
 
@@ -1600,7 +1604,13 @@ export class Bot {
       else if (ringThem) { const k = 0.5 * ringThem; pLose += pTie * k; pTie *= 1 - k; }
       const myItemsThere = this.expectedItems(p, this.myOrg, v);
       const theirItems = this.expectedItems(p, other(this.myOrg), v);
-      let loot = Math.min(1, myItemsThere) * 10 + Math.min(1, theirItems) * 6;
+      // Автор (партия 69): чужие победные предметы нужны, пока у нашей команды их меньше двух (чужая Сумка тоже считается).
+      const isTheirs = (x: string) => VICTORY[x] === other(this.myOrg) || BAGS[x] === other(this.myOrg);
+      const theirOurs = v.me!.hand.filter((c) => isTheirs(c.id)).length +
+        this.others(v).filter((q) => this.pAlly(q) > 0.85).reduce((a, q) => a + this.items.expected(q, isTheirs), 0);
+      let loot = Math.min(1, myItemsThere) * 10 + Math.min(1, theirItems) * (theirOurs >= 2 ? 2 : 6);
+      // Видел руку противника (победил его): есть боевые предметы — есть зачем зайти ещё раз. Хлыст и Метательные ножи — не повод.
+      loot += Math.min(4, 2.5 * this.items.expected(p, (x) => LOOT_COMBAT.has(x)));
       // Автор (партия 68): Телохранитель в защите себе не помогает — его атакую, чтобы забрать полезное.
       const targetProf = this.theirProf(p, v);
       if (targetProf === 'bodyguard' && pA < 0.25) loot += 3;
