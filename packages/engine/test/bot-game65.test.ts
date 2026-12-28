@@ -21,7 +21,7 @@ describe('Бот: Телохранитель поддержки в оценке 
     const v = getPlayerView(s, P(0));
     // На самого Телохранителя не идём (недавно проиграл ему) — сравниваем атаку на Гамму.
     bot.lostTo.set(P(3), { turn: v.turnNumber, boost: 99 });
-    const atk = bot.bestAttack(v);
+    const atk = bot.bestAttack(v, P(2));
     expect(atk.a.target).toBe(P(2));
     return atk.pWin;
   };

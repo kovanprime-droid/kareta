@@ -813,6 +813,13 @@ export class Bot {
     return { att: a, def: d };
   }
 
+  /** Сколько карт в руке игрока мне неизвестно. */
+  private unknownCards(p: PlayerId, v: PlayerView): number {
+    const n = v.players.find((x) => x.id === p)?.handCount ?? 0;
+    const known = this.items.list(p).reduce((a, k: any) => a + (k.p ?? 1), 0);
+    return Math.max(0, n - known);
+  }
+
   /** Сколько очков я могу добавить в стычке сам (предметы и профессия). */
   private myBoost(role: 'att' | 'def' | 'supAtt' | 'supDef', v: PlayerView): number {
     const hand = v.me!.hand.map((c) => c.id);
@@ -1556,10 +1563,11 @@ export class Bot {
     return best;
   }
 
-  private bestAttack(v: PlayerView): { a: Action; score: number; pWin: number } | null {
+  private bestAttack(v: PlayerView, only?: PlayerId): { a: Action; score: number; pWin: number } | null {
     let best: { a: Action; score: number; pWin: number } | null = null;
     const mine = this.myItemCount(v);
     for (const p of this.others(v)) {
+      if (only && p !== only) continue;
       const pA = this.pAlly(p);
       if (pA > 0.6) continue;
       const est = this.combatEstimate(this.id, p, v);
@@ -1575,8 +1583,11 @@ export class Bot {
         sup += onAtt * (has('throwing_knives') + has('net')) - onDef * (has('whip') + has('net'));
         // Открытый Телохранитель поддержки — многоразовые +1 своей стороне (автор, партия 65).
         if (this.theirProf(q, v) === 'bodyguard') sup += onAtt - onDef;
+        // Неизвестные карты в руке могут оказаться боевыми (автор, партия 68: к концу партии руки полные).
+        sup += (onAtt * 0.05 - onDef * 0.06) * this.unknownCards(q, v);
       }
-      const margin = est.att + this.myBoost('att', v) + sup - est.def - this.theirBoost(p, 'def', v) - 0.3;
+      const hidden = 0.07 * this.unknownCards(p, v);
+      const margin = est.att + this.myBoost('att', v) + sup - est.def - this.theirBoost(p, 'def', v) - hidden - 0.3;
       // Исходы: ничья вероятна при равных силах (1 на 1 без карт — ничья, атакующий добирает карту).
       let pTie = 0.65 * Math.exp(-margin * margin * 1.5);
       let pWin = (1 - pTie) / (1 + Math.exp(-1.8 * margin));
@@ -1584,16 +1595,23 @@ export class Bot {
       // Кольцо с ядом: ничья достаётся владельцу Кольца.
       const ringThem = Math.min(1, this.items.expected(p, (x) => x === 'poison_ring'));
       const ringMe = v.me!.hand.some((c) => c.id === 'poison_ring') ? 1 : 0;
-      if (ringMe) { pWin += pTie * (1 - ringThem); pTie *= ringThem; }
-      else if (ringThem) { pLose += pTie * ringThem; pTie *= 1 - ringThem; }
+      // Автор (партия 68): Кольцо не гарантирует победу — до ничьей противник может успеть сыграть свой предмет. Считаем наполовину.
+      if (ringMe) { const k = 0.5 * (1 - ringThem); pWin += pTie * k; pTie *= 1 - k; }
+      else if (ringThem) { const k = 0.5 * ringThem; pLose += pTie * k; pTie *= 1 - k; }
       const myItemsThere = this.expectedItems(p, this.myOrg, v);
       const theirItems = this.expectedItems(p, other(this.myOrg), v);
-      const loot = Math.min(1, myItemsThere) * 10 + Math.min(1, theirItems) * 6;
+      let loot = Math.min(1, myItemsThere) * 10 + Math.min(1, theirItems) * 6;
+      // Автор (партия 68): Телохранитель в защите себе не помогает — его атакую, чтобы забрать полезное.
+      const targetProf = this.theirProf(p, v);
+      if (targetProf === 'bodyguard' && pA < 0.25) loot += 3;
       // Предметы для победы собраны, не хватает уверенности в составе — нужна твёрдая информация.
       const ready = this.readyButUnsure(v);
       const info = 8 * this.uncertainty(p) + (ready && !this.hardKnown(p) ? 8 : 0);
       const gain = (1 - pA) * Math.max(loot * (pA < 0.25 ? 1 : 0.6), info) - Math.max(0, pA - 0.3) * 6;
-      const loseCost = (1 - pA) * (3 + mine * 4);
+      // Автор (партия 68): чужой победный предмет у меня при пустой колоде — остальные почти наверняка у противника,
+      // проиграть его — отдать им недостающий.
+      const theirsHeld = v.me!.hand.filter((c) => VICTORY[c.id] === other(this.myOrg)).length;
+      const loseCost = (1 - pA) * (3 + mine * 4 + (v.deckCount === 0 ? 6 : v.deckCount < 5 ? 3 : 0) * theirsHeld);
       // Ничья: добор верхней карты колоды (может оказаться нашим предметом).
       const tieVal = v.deckCount > 0 ? 1.5 + (10 * this.expectedInDeck(this.myOrg, v)) / v.deckCount : 0;
       let s = pWin * gain + pTie * tieVal - pLose * loseCost - Math.max(0, pA - 0.45) * 8;
@@ -1608,6 +1626,10 @@ export class Bot {
       if (this.myProf(v) === 'grand_master') s -= 2;
       // Автор: в начале, пока никто никого не знает, атаки ради ничьей нужны; потом — без уверенности не атакуем.
       if (v.deckCount > 0 && pWin < 0.6 && this.b!.bestTeam().p >= 0.6) s = Math.min(s, 0.3);
+      // Автор (партия 68): подставляться под Телохранителя в защите цели — как атаковать Великого мастера: только с большой уверенностью.
+      const guarded = targetProf === 'grand_master' ||
+        this.others(v).some((q) => q !== p && this.theirProf(q, v) === 'bodyguard' && this.b!.pSame(q, p) * (1 - this.pAlly(q)) > 0.5);
+      if (guarded && pWin < 0.8 && pA < 0.5) s -= 8;
       if (!best || s > best.score) best = { a: { type: 'attack', target: p }, score: s, pWin };
     }
     return best;
@@ -1655,6 +1677,9 @@ export class Bot {
         if (BAGS[c.id] && v.deckCount > 0 && pA > 0.85) s += 30;
         // Связка Сумка + Зеркало (автор, партия 17): союзник даёт Сумку, отвечаю Зеркалом — и сам добираю по её свойству.
         if (c.id === 'mirror' && BAGS[offered.id] && v.deckCount > 1 && pA > 0.85) s += 9;
+        // Автор (партия 68): есть и Завещание, и Шкатулка — одно отдаю союзнику в ответ (важнее Зеркала, Сумка в ответ — важнее всего).
+        if ((c.id === 'will' || c.id === 'casket') && pA > 0.85 && v.me!.hand.some((x) => x.id === 'will') && v.me!.hand.some((x) => x.id === 'casket'))
+          s += c.id === 'will' ? 12 : 11;
         // Нет Сумки для ответа — в приоритете смена профессии (автор, партия 27).
         if (!hasBag) {
           const fix = this.profFixBonus(c.id, from, v);
