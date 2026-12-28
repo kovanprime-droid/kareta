@@ -94,9 +94,12 @@ describe('боты за столом', () => {
     }
     // Партия может затянуться (команды держат чужие предметы), но боты должны играть: атаки, обмены, ходы.
     const types = new Set(t.state!.log.map((e) => e.type));
-    expect(t.state!.turnNumber).toBeGreaterThan(50);
+    // Раздача случайная: сильные боты иногда объявляют победу раньше 50-го хода — это честная партия.
+    if (t.state!.status === 'finished') {
+      expect(t.state!.result?.reason).toBe('declared');
+      expect(t.state!.turnNumber).toBeGreaterThan(10);
+    } else expect(t.state!.turnNumber).toBeGreaterThan(50);
     expect(types.has('attack') && types.has('tradeDone')).toBe(true);
-    if (t.state!.status === 'finished') expect(t.state!.result?.reason).toBe('declared');
   }, 120_000);
 
   it('запись партии людей: сохраняется в конце и по ней партия воспроизводится до того же итога', () => {

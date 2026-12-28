@@ -66,6 +66,7 @@ const ALLY_ITEMS = false;
 const TRIO = new Set(['priest', 'doctor', 'poison_mixer']);
 const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
 const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
+const SUPPORT_ITEMS = new Set(['throwing_knives', 'net', 'whip']);
 const COMBAT_ITEMS = new Set(['shotgun', 'weather_vane', 'net', 'rum', 'poison_ring', 'dagger', 'gloves', 'whip', 'throwing_knives']);
 const OWN_TURN = new Set(['unemployed', 'bureaucrat', 'thief', 'parliamentarian', 'clairvoyant', 'revolutionary', 'strategist', 'philosopher', 'spy']);
 /** Насколько профессия полезна в руках (для Безработного, Талмуда и т.п.). */
@@ -675,8 +676,73 @@ export class Bot {
       const justGave = got && got.from === to && v.turnNumber - got.turn <= 8;
       if (col === to && pA > 0.85 && !justGave) s += 12;
     }
+    // Автор (партия 67): союзник успешно атакует — я его поддержка. Кандалы ему не отдаю; чисто атакующее — ему,
+    // Флюгер и Двойник — только если я и без них не голый; поддержку держу, но лишнюю отдаю, если своей защиты нет.
+    if (pA > 0.85 && this.allyAttacker(v) === to) s += this.supportGive(id, v);
     return s;
   }
+
+  /** Сдвиг оценки передачи предмета союзнику-атакующему (автор, партия 67). */
+  private supportGive(id: string, v: PlayerView): number {
+    if (id === 'shackles') return -50;
+    if (id === 'dagger' || id === 'poison_ring') return 6;
+    if (id === 'weather_vane' || id === 'shotgun') return this.exposure(v, id) < 0.5 ? 5 : -6;
+    if (SUPPORT_ITEMS.has(id)) {
+      const n = v.me!.hand.filter((c) => SUPPORT_ITEMS.has(c.id)).length;
+      return n >= 2 && this.myDefense(v) < 1 && this.exposure(v) >= 0.5 ? 4 : -4;
+    }
+    return 0;
+  }
+
+  /** Уверенный союзник, который как атакующий выиграл 2+ стычки за последние 10 ходов (автор, партия 67). */
+  private allyAttacker(v: PlayerView): PlayerId | undefined {
+    let best: PlayerId | undefined;
+    let bestN = 1;
+    for (const p of this.others(v)) {
+      if (this.pAlly(p) <= 0.85) continue;
+      const n = (this.attackWins.get(p) ?? []).filter((t) => v.turnNumber - t <= 10).length;
+      if (n > bestN) { best = p; bestN = n; }
+    }
+    if (!best) return undefined;
+    const mine = (this.attackWins.get(this.id) ?? []).filter((t) => v.turnNumber - t <= 10).length;
+    return mine >= bestN ? undefined : best;
+  }
+
+  /** Моя защита без предмета `without`: свои Перчатки, Флюгер, Двойник, Великий мастер и поддержка союзников. */
+  private myDefense(v: PlayerView, without?: string): number {
+    const hand = v.me!.hand.map((c) => c.id);
+    const drop = without ? hand.indexOf(without) : -1;
+    if (drop >= 0) hand.splice(drop, 1);
+    let n = 0;
+    if (hand.includes('gloves')) n++;
+    if (hand.includes('weather_vane')) n++;
+    if (hand.includes('shotgun')) n += 1.5;
+    if (this.myProf(v) === 'grand_master') n++;
+    for (const p of this.others(v)) {
+      if (this.pAlly(p) <= 0.85) continue;
+      if (this.items.expected(p, (x) => x === 'whip') >= 0.8) n++;
+      if (this.theirProf(p, v) === 'bodyguard') n++;
+    }
+    return n;
+  }
+
+  /** Насколько меня можно пробить и сколько при этом потерять (0..1+); без предмета `without`. */
+  private exposure(v: PlayerView, without?: string): number {
+    let att = 0;
+    for (const p of this.others(v)) {
+      const e = 1 - this.pAlly(p);
+      if (e < 0.5) continue;
+      att += e * this.items.expected(p, (x) => x === 'dagger' || x === 'shotgun' || x === 'weather_vane' || x === 'throwing_knives');
+      const prof = this.theirProf(p, v);
+      if (prof === 'thug' || prof === 'duelist' || prof === 'hypnotist' || prof === 'leader') att += e;
+    }
+    const risk = 1 / (1 + Math.exp(-1.5 * (att + 0.5 - this.myDefense(v, without))));
+    const hand = v.me!.hand.filter((c) => c.id !== without);
+    let stake = hand.filter((c) => VICTORY[c.id] || BAGS[c.id] || COMBAT_ITEMS.has(c.id)).length / 3;
+    if (hand.some((c) => c.id === 'will' || c.id === 'casket')) stake *= 0.5;
+    return risk * Math.min(1.5, stake) * 2;
+  }
+
 
   private pAlly(p: PlayerId): number {
     return this.b!.pAlly(p);
@@ -1016,7 +1082,8 @@ export class Bot {
     // чтобы его остановить (это важнее Сумки союзнику).
     const sh = main.includes('trade') ? v.me!.hand.find((c) => c.id === 'shackles') : undefined;
     if (sh) {
-      const ally = this.strongAttacker(v) ? this.others(v).filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.pAlly(b) - this.pAlly(a))[0] : undefined;
+      // Кандалы мне передал союзник-атакующий — держу их, союзникам не отдаю (партия 67).
+      const ally = this.strongAttacker(v) && !this.shacklesFor ? this.others(v).filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.pAlly(b) - this.pAlly(a))[0] : undefined;
       const to = ally ?? this.strongEnemyAttacker(v);
       if (to) options.push({ a: { type: 'trade', partner: to, uid: sh.uid }, score: 40 });
     }
@@ -1076,8 +1143,12 @@ export class Bot {
   /** Я сильный атакующий: атакующая профессия или сильный расклад (Кинжал у меня, Метательные ножи у союзника и т.п.) — автор, партия 64. */
   private strongAttacker(v: PlayerView): boolean {
     const prof = this.myProf(v);
+    // Союзник успешно атакует, а я нет — атакующий он, не я (автор, партия 67).
+    if (this.allyAttacker(v)) return false;
     if (prof === 'thug' || prof === 'duelist' || prof === 'hypnotist' || prof === 'leader') return true;
     let n = this.myBoost('att', v);
+    // Нужна и своя сила (партия 67): одни Сети и Метательные ножи союзника не делают атакующим меня.
+    if (n < 1) return false;
     for (const p of this.others(v)) {
       if (this.pAlly(p) <= 0.85) continue;
       const has = (id: string) => (this.items.expected(p, (x) => x === id) >= 0.8 ? 1 : 0);
