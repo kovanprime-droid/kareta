@@ -585,7 +585,7 @@ export const combatHandler: FrameHandler = {
       }
       case 'casket': {
         const L = f.result.loser;
-        setPrompt(s, f, 'casketHide', [L], 'choice', { player: L }, { [L]: { cards: player(s, L).hand.map((c) => c.uid) } });
+        setPrompt(s, f, 'casketHide', [L], 'choice', { player: L }, { [L]: { cards: casketHideable(s, L) } });
         return;
       }
       case 'take': {
@@ -744,7 +744,7 @@ export const combatHandler: FrameHandler = {
       case 'casket': {
         check(a.type === 'choose', 'Выберите карту, которую оставите');
         const L = f.result.loser;
-        check(player(s, L).hand.some((c) => c.uid === a.value), 'Выберите карту из руки');
+        check(casketHideable(s, L).includes(a.value as string), 'Выберите карту из руки, кроме самой Шкатулки');
         f.hidden = a.value; // решение 4.2
         setStep(f, 'take');
         return;
@@ -808,7 +808,7 @@ export const combatHandler: FrameHandler = {
       case 'choice':
         return [{ pid: P[0], action: { type: 'choose', value: 'info' } }];
       case 'casket':
-        return [{ pid: P[0], action: { type: 'choose', value: peekShuffle(s, player(s, P[0]).hand)[0].uid } }];
+        return [{ pid: P[0], action: { type: 'choose', value: peekShuffle(s, casketHideable(s, P[0]))[0] } }];
       case 'take':
         return [{ pid: P[0], action: { type: 'choose', value: null } }];
       case 'giveBack':
@@ -820,6 +820,11 @@ export const combatHandler: FrameHandler = {
 
 export { removeFromHand, giveCard };
 
+/** Что можно спрятать Шкатулкой: любую карту руки, кроме неё самой (решение 4.2). */
+function casketHideable(s: GameState, pid: PlayerId): string[] {
+  return player(s, pid).hand.filter((c) => c.id !== 'casket').map((c) => c.uid);
+}
+
 /** Выполнить выбор победителя (информация или багаж), если проигравший не отдал Завещание. */
 function applyWinnerChoice(s: GameState, f: Frame): void {
   const { winner: W, loser: L } = f.result;
@@ -829,6 +834,7 @@ function applyWinnerChoice(s: GameState, f: Frame): void {
     addPeek(s, W, L, 'info');
     setStep(f, 'insurer');
   } else {
-    setStep(f, hasCard(s, L, 'casket') ? 'casket' : 'take');
+    // Кроме Шкатулки прятать нечего — она не срабатывает, победитель грабит как обычно.
+    setStep(f, hasCard(s, L, 'casket') && casketHideable(s, L).length > 0 ? 'casket' : 'take');
   }
 }

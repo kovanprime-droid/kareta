@@ -438,6 +438,38 @@ describe('Стычка (спецификация 5)', () => {
     expect(hand(s, P(1)).sort()).toEqual(['casket', 'gloves']);
   });
 
+  it('решение 4.2: Шкатулку нельзя спрятать в саму себя', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['casket', 'victory_a'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'luggage' });
+    expect(s.prompt?.kind).toBe('casketHide');
+    expect(s.prompt?.private[P(1)].cards).toEqual([uid(s, P(1), 'victory_a')]);
+    reject(s, P(1), { type: 'choose', value: uid(s, P(1), 'casket') });
+    // По таймауту прячется другая карта, а не Шкатулка.
+    s = applyTimeout(s);
+    expect(priv(s, P(0), 'sawHand')).toMatchObject({ cards: ['casket'], hiddenOne: true });
+  });
+
+  it('Шкатулка — единственная карта: прятать нечего, победитель видит и забирает её', () => {
+    let s = scenario({ players: [{ hand: ['dagger', 'lock'] }, { hand: ['casket'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'luggage' });
+    expect(s.prompt?.kind).toBe('winnerTake');
+    expect(priv(s, P(0), 'sawHand')).toMatchObject({ cards: ['casket'], hiddenOne: false });
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(1), 'casket') });
+    // Решение 4.8: забрали единственную карту — победитель отдаёт свою.
+    expect(s.prompt?.kind).toBe('winnerGiveBack');
+    s = act(s, P(0), { type: 'choose', value: uid(s, P(0), 'lock') });
+    s = okAll(s);
+    expect(hand(s, P(1))).toContain('lock');
+    expect(hand(s, P(1))).not.toContain('casket');
+    expect(hand(s, P(0)).sort()).toEqual(['casket', 'dagger']);
+  });
+
   it('победитель видит и может забрать предмет, сыгранный проигравшим в этой стычке', () => {
     let s = scenario({ players: [{ hand: ['dagger', 'victory_a'] }, { hand: ['gloves'] }, { hand: ['rum'] }, { hand: ['hammer'] }] });
     s = attack(s, P(0), P(1), { [P(2)]: 'def' });
