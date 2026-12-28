@@ -66,6 +66,7 @@ const ALLY_ITEMS = false;
 const TRIO = new Set(['priest', 'doctor', 'poison_mixer']);
 const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
 const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
+const LOOT_MINOR = new Set(['coat', 'compass', 'casket']);
 const LOOT_COMBAT = new Set(['dagger', 'gloves', 'poison_ring', 'shotgun', 'weather_vane', 'rum', 'net']);
 const SUPPORT_ITEMS = new Set(['throwing_knives', 'net', 'whip']);
 const COMBAT_ITEMS = new Set(['shotgun', 'weather_vane', 'net', 'rum', 'poison_ring', 'dagger', 'gloves', 'whip', 'throwing_knives']);
@@ -869,6 +870,22 @@ export class Bot {
     return { att: a, def: d };
   }
 
+  /** Проигравший с оставшимися у него предметами не пробьёт мою защиту, и я знаю, где боёвка (автор). */
+  private counterSafe(loser: PlayerId, v: PlayerView): boolean {
+    const unknown = this.others(v).filter((p) => this.pAlly(p) < 0.5).reduce((a, p) => a + this.unknownCards(p, v), 0);
+    if (unknown > 2) return false;
+    return this.myDefense(v) >= this.theirBoost(loser, 'att', v) + 1;
+  }
+
+  private readyToDeclare(v: PlayerView): boolean {
+    try {
+      const plan = this.declarePlan(v);
+      return !!plan && plan.p >= this.declareNeed(v, plan);
+    } catch {
+      return false;
+    }
+  }
+
   /** Сколько карт в руке игрока мне неизвестно. */
   private unknownCards(p: PlayerId, v: PlayerView): number {
     const n = v.players.find((x) => x.id === p)?.handCount ?? 0;
@@ -1175,7 +1192,10 @@ export class Bot {
     // Боёвку союзнику-атакующему (синергия, партия 37) это правило не перебивает.
     const synergy = tr?.a.type === 'trade' && this.pAlly(tr.a.partner) > 0.85 && this.isAttacker(tr.a.partner, v) &&
       COMBAT_ITEMS.has(v.me!.hand.find((c) => c.uid === (tr.a as any).uid)?.id ?? '');
-    if (atk && !synergy && atk.pWin >= 0.5 && this.pAlly((atk.a as any).target) < 0.25 && this.teamOwnItems(v) < 0.5)
+    // Сумка союзнику — первая (автор, партия 53): обмен Сумкой не пустой, правило 54 его не перебивает.
+    const bagGift = tr?.a.type === 'trade' && v.deckCount > 0 && this.pAlly(tr.a.partner) > 0.85 &&
+      !!BAGS[v.me!.hand.find((c) => c.uid === (tr.a as any).uid)?.id ?? ''];
+    if (atk && !synergy && !bagGift && atk.pWin >= 0.5 && this.pAlly((atk.a as any).target) < 0.25 && this.teamOwnItems(v) < 0.5)
       atk.score = Math.max(atk.score, (tr?.score ?? 0) + 0.1, 1);
     if (tr) options.push(tr);
     if (atk) options.push(atk);
@@ -1668,6 +1688,8 @@ export class Bot {
       let loot = Math.min(1, myItemsThere) * 10 + Math.min(1, theirItems) * (theirOurs >= 2 ? 2 : 6);
       // Видел руку противника (победил его): есть боевые предметы — есть зачем зайти ещё раз. Хлыст и Метательные ножи — не повод.
       loot += Math.min(4, 2.5 * this.items.expected(p, (x) => LOOT_COMBAT.has(x)));
+      // Ром, Куртка, Компас, Шкатулка — тоже повод зайти ещё раз (автор).
+      loot += Math.min(2, 1.5 * this.items.expected(p, (x) => LOOT_MINOR.has(x)));
       // Автор (партия 68): Телохранитель в защите себе не помогает — его атакую, чтобы забрать полезное.
       const targetProf = this.theirProf(p, v);
       if (targetProf === 'bodyguard' && pA < 0.25) loot += 3;
@@ -1776,6 +1798,13 @@ export class Bot {
     const resp = scored.slice(0, priv.count).map((x) => x.uid);
     const gain = this.value(offered.id, this.myOrg, v, mine) + (offered.id === 'monocle' || offered.id === 'privilege' ? -1.5 * (1 - pA) : 0);
     const respCost = scored.slice(0, priv.count).reduce((s, x) => s + x.s, 0);
+    // Автор (партии людей, №20): колода пуста и я объявлю победу в свой ход — обмен только мешает.
+    // Коррозию и Чёрную жемчужину при этом отдаю в ответ, прочее не трогаю.
+    if (v.deckCount === 0 && this.readyToDeclare(v)) {
+      const junk = legal.filter((uid) => ['corrosion', 'black_pearl'].includes(handById.get(uid)!.id));
+      if (junk.length >= priv.count) return { type: 'respond', uids: junk.slice(0, priv.count) };
+      if (priv.canRefuse) return { type: 'refuse' };
+    }
     // Взятку не принимаем никогда: принявший обязан поддержать того, кто её дал (решение автора от 10.12).
     if (priv.canRefuse && offered.id === 'bribe') return { type: 'refuse' };
     if (priv.canRefuse) {
@@ -2178,6 +2207,9 @@ export class Bot {
       // Автор (партия 12): колода ещё большая, а у нашей команды уже есть предмет противника, без которого
       // он не победит, — важнее забрать у него боевой предмет, чтобы он не усилился и не пошёл в контратаку.
       if (COMBAT_ITEMS.has(x.id) && v.deckCount >= 10 && pA < 0.5 && this.teamEnemyItems(v) >= 1) s += 6;
+      // Автор (партии людей, №20): победный предмет вместо боёвки — только если уверен, что с ней он меня не пробьёт,
+      // и знаю, где боевые предметы. Малейшее сомнение — забираю боёвку.
+      else if (COMBAT_ITEMS.has(x.id) && pA < 0.5 && loser && !this.counterSafe(loser, v)) s += 6;
       if (!best || s > best.s) best = { uid: x.uid, s };
     }
     if (!best || best.s <= 0.5) return { type: 'choose', value: null };
