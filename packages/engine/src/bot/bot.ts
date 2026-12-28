@@ -1016,7 +1016,8 @@ export class Bot {
     // чтобы его остановить (это важнее Сумки союзнику).
     const sh = main.includes('trade') ? v.me!.hand.find((c) => c.id === 'shackles') : undefined;
     if (sh) {
-      const ally = this.strongAttacker(v) ? this.others(v).filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.pAlly(b) - this.pAlly(a))[0] : undefined;
+      // Кандалы мне передал союзник-атакующий — держу их, союзникам не отдаю (партия 67).
+      const ally = this.strongAttacker(v) && !this.shacklesFor ? this.others(v).filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.pAlly(b) - this.pAlly(a))[0] : undefined;
       const to = ally ?? this.strongEnemyAttacker(v);
       if (to) options.push({ a: { type: 'trade', partner: to, uid: sh.uid }, score: 40 });
     }
@@ -1078,6 +1079,8 @@ export class Bot {
     const prof = this.myProf(v);
     if (prof === 'thug' || prof === 'duelist' || prof === 'hypnotist' || prof === 'leader') return true;
     let n = this.myBoost('att', v);
+    // Нужна и своя сила (партия 67): одни Сети и Метательные ножи союзника не делают атакующим меня.
+    if (n < 1) return false;
     for (const p of this.others(v)) {
       if (this.pAlly(p) <= 0.85) continue;
       const has = (id: string) => (this.items.expected(p, (x) => x === id) >= 0.8 ? 1 : 0);
