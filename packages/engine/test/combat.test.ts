@@ -525,6 +525,18 @@ describe('Стычка (спецификация 5)', () => {
     expect(hand(s, P(1))).toEqual(['gloves', 'victory_a']);
   });
 
+  it('Страховщик: при пустой колоде багажа свойство не активируется', () => {
+    let s = scenario({ players: [{ hand: ['dagger'] }, { hand: ['victory_a'], prof: 'insurer' }, { hand: ['rum'] }, { hand: ['hammer'] }], deck: [], deckExact: true });
+    s = attack(s, P(0), P(1));
+    s = act(s, P(0), { type: 'playItem', uid: uid(s, P(0), 'dagger') });
+    s = okAll(okAll(s));
+    s = act(s, P(0), { type: 'choose', value: 'info' });
+    // Окна Страховщика нет: стычка закончена.
+    expect((s.prompt!.public as any).window).not.toBe('afterWinner');
+    expect(s.stack.some((f) => f.kind === 'combat')).toBe(false);
+    expect(hand(s, P(1))).toEqual(['victory_a']);
+  });
+
   it('Магистр даёт 2 очка в стычке', () => {
     let s = scenario({ players: [{ hand: ['net'] }, { hand: ['rum'] }, { hand: ['whip'] }], magister: 0, table: 'A' });
     s = attack(s, P(0), P(1));

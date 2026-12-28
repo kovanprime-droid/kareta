@@ -230,6 +230,20 @@ describe('Подражатель (решение 6.5)', () => {
     expect(pl(s, P(0)).hand.map((c) => c.id)).toContain('rum');
   });
 
+  it('при пустой колоде багажа проигравший Подражатель не получает окно Страховщика', () => {
+    let s = scenario({
+      players: [{ prof: 'imitator', hand: ['monocle'] }, { hand: ['dagger', 'compass'] }, { hand: ['mirror'] }, { prof: 'insurer', revealed: true, hand: ['privilege'] }],
+      current: 1,
+      deck: [],
+      deckExact: true,
+    });
+    s = attack(s, P(1), P(0));
+    s = okAll(act(s, P(1), { type: 'playItem', uid: pl(s, P(1)).hand.find((c) => c.id === 'dagger')!.uid }));
+    s = okAll(s);
+    s = act(s, P(1), { type: 'choose', value: 'info' });
+    expect((s.prompt!.public as any).window).not.toBe('afterWinner');
+  });
+
   it('двух Знатоков ядов в одной стычке не бывает', () => {
     let s = scenario({
       players: [
