@@ -613,8 +613,10 @@ export const combatHandler: FrameHandler = {
         // Решение 8.8: окно Страховщика только у проигравшего, если он Страховщик и ещё не играл его в этой стычке.
         const L = f.result.loser;
         // Подражатель может скопировать открытого Страховщика, поэтому окно получает и закрытый Подражатель.
+        // Решение автора: при пустой колоде багажа свойство не активируется — брать нечего, окна нет.
         const can =
           !!L &&
+          s.deck.length > 0 &&
           !f.perCombat.includes(`insurer:${L}`) &&
           (player(s, L).profession.id === 'insurer' || (imitatorReady(s, L) && copyCandidates(s, L).some((o) => player(s, o).profession.id === 'insurer')));
         const insOpt = (p: PlayerId): PlayOption[] => (p === L && player(s, L).profession.id === 'insurer' ? [{ kind: 'profession', id: 'insurer' }] : []);
