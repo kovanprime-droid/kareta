@@ -1491,6 +1491,8 @@ export class Bot {
         const onAtt = this.pAlly(q) * (1 - this.b!.pSame(q, p));
         const onDef = this.b!.pSame(q, p) * (1 - this.pAlly(q));
         sup += onAtt * (has('throwing_knives') + has('net')) - onDef * (has('whip') + has('net'));
+        // Открытый Телохранитель поддержки — многоразовые +1 своей стороне (автор, партия 65).
+        if (this.theirProf(q, v) === 'bodyguard') sup += onAtt - onDef;
       }
       const margin = est.att + this.myBoost('att', v) + sup - est.def - this.theirBoost(p, 'def', v) - 0.3;
       // Исходы: ничья вероятна при равных силах (1 на 1 без карт — ничья, атакующий добирает карту).
