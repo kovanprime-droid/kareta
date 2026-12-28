@@ -123,7 +123,11 @@ export class Bot {
   /** Отложенный эффект Стратега/Философа (ждём, не отменит ли Ром). */
   private pendingProf: { id: string; player: PlayerId; target?: PlayerId } | null = null;
   /** Текущая стычка (по общему журналу). */
-  private combat: { att: PlayerId; def: PlayerId; totals?: { att: number; def: number } } | null = null;
+  private combat: { att: PlayerId; def: PlayerId; totals?: { att: number; def: number }; sup?: Map<PlayerId, string> } | null = null;
+  /** Автор (партия 70): чужая Взятка — кто, вероятно, кого подкупил (по переходам карт на выбор). */
+  private bribeGuess: { briber: PlayerId; bribed: PlayerId; p: number } | null = null;
+  /** Кого подкупил я (до отработки долга). */
+  private myBribed: PlayerId | null = null;
   /** Текущий обмен (по общему журналу). */
   private trade: { from: PlayerId; to: PlayerId } | null = null;
   /** Что бот отдаёт в текущем обмене. */
@@ -241,12 +245,17 @@ export class Bot {
         }
         if (e.attacker === me && e.winner !== me) this.lostTo.set(P(e.defender), { turn: e.turn as number, boost: this.view ? this.myBoost('att', this.view) : 0 });
         break;
-      case 'combatEnd':
+      case 'combatEnd': {
+        // Подкупленный выступил в стычке подкупившего — долг закрыт (или подкупа не было).
+        const g = this.bribeGuess;
+        const c = this.combat;
+        if (g && c && (c.att === g.briber || c.def === g.briber) && c.sup?.has(g.bribed)) this.bribeGuess = null;
         this.combat = null;
         // Разовые боевые предметы стычки ушли в колоду (автор: в пустой колоде лежат известные карты).
         if (this.deckPool) this.deckPool.push(...this.pendingReturns);
         this.pendingReturns = [];
         break;
+      }
       case 'drew': {
         // Я взял карту из колоды известного состава — её там больше нет.
         const i = this.deckPool ? this.deckPool.indexOf(e.card as string) : -1;
@@ -259,6 +268,7 @@ export class Bot {
         break;
       case 'support': {
         const c = this.combat;
+        if (c) (c.sup ??= new Map()).set(P(e.player), e.side as string);
         if (!c || e.side === 'none') break;
         const pl = P(e.player);
         const mine = e.side === 'att' ? c.att : c.def;
@@ -298,6 +308,11 @@ export class Bot {
       case 'tradeDone': {
         const from = P(e.from);
         const to = P(e.to);
+        if (from !== me && to !== me && !e.reseller) {
+          // Ответ на обмен — карта на выбор; противнику могли сунуть Взятку.
+          this.guessBribe(to, from, 0.6);
+          this.guessBribe(from, to, 0.3);
+        }
         if (from !== me && to !== me && !e.reseller) b.sameTeam(from, to, EV.tradeDone);
         const res = e.reseller ? P(e.reseller) : null;
         for (const x of [from, to, ...(res ? [res] : [])]) {
@@ -435,6 +450,7 @@ export class Bot {
         break;
       case 'handLimitGive':
       case 'priestPaid':
+        if (e.from !== me && e.to !== me) this.guessBribe(P(e.from), P(e.to), 0.85);
         if (e.from !== me) this.items.lostUnknown(P(e.from), (this.hands.get(P(e.from)) ?? 3) + 1);
         break;
       case 'hammer':
@@ -500,6 +516,19 @@ export class Bot {
       case 'lostCard':
         this.items.gained(P(e.to), e.card as string);
         break;
+      // Взятку отдал я: держатель известен; пока долг не отработан, избавиться от неё он не может (автор, партия 70).
+      case 'bribedOther':
+        this.myBribed = P(e.who);
+        this.items.lostKnown(this.myBribed, 'bribe');
+        this.items.gained(this.myBribed, 'bribe');
+        break;
+      case 'bribePaid':
+        if (this.myBribed) {
+          this.items.lostKnown(this.myBribed, 'bribe');
+          this.items.gained(this.myBribed, 'bribe');
+        }
+        this.myBribed = null;
+        break;
       case 'stolen':
         this.items.gained(P(e.by), e.card as string);
         break;
@@ -507,6 +536,29 @@ export class Bot {
         this.items.lostKnown(P(e.from), e.card as string);
         break;
     }
+  }
+
+  /** Игрок from отдал игроку to карту на выбор: если у from, вероятно, Взятка — to, вероятно, подкуплен (автор, партия 70). */
+  private guessBribe(from: PlayerId, to: PlayerId, k: number): void {
+    if (!this.b) return;
+    const have = this.myBribed === from ? 1 : Math.min(1, this.items.expected(from, (x) => x === 'bribe'));
+    if (have < 0.3) return;
+    // Противнику Взятку суют почти наверняка, союзнику — редко.
+    const enemy = 1 - this.b.pSame(from, to);
+    const p = have * k * (0.15 + 0.85 * enemy);
+    if (p < 0.2) return;
+    if (!this.bribeGuess || p >= this.bribeGuess.p) this.bribeGuess = { briber: from, bribed: to, p };
+    this.items.gainedMaybe(to, 'bribe', p);
+  }
+
+  /** Вероятная Взятка игрока q: кто его подкупил и с какой вероятностью. */
+  private bribeOf(q: PlayerId, v: PlayerView): { briber: PlayerId; p: number } | null {
+    const mine = v.me!.bribe;
+    if (mine && mine.role === 'briber' && mine.other === q) return { briber: this.id, p: 1 };
+    if (mine && mine.role === 'bribed' && q === this.id) return { briber: mine.other, p: 1 };
+    const g = this.bribeGuess;
+    if (g && g.bribed === q && g.briber !== q) return { briber: g.briber, p: g.p };
+    return null;
   }
 
   /** Свидетельство по карте, которую игрок from выбрал отдать боту. */
@@ -807,9 +859,12 @@ export class Bot {
       const q = p.id === this.id ? 1 : 0.55;
       const sa = this.b!.pSame(p.id, att);
       const sd = this.b!.pSame(p.id, def);
+      // Подкупленный выступает за подкупившего (автор, партия 70).
+      const br = this.bribeOf(p.id, v);
+      const pb = br && (br.briber === att || br.briber === def) ? br.p : 0;
       // Поддерживают ту сторону, с которой в одной команде (если обе — свои или обе чужие, не вступают).
-      a += q * sa * (1 - sd) * base(p.id);
-      d += q * sd * (1 - sa) * base(p.id);
+      a += q * ((1 - pb) * sa * (1 - sd) + (br?.briber === att ? pb : 0)) * base(p.id);
+      d += q * ((1 - pb) * sd * (1 - sa) + (br?.briber === def ? pb : 0)) * base(p.id);
     }
     return { att: a, def: d };
   }
@@ -1582,8 +1637,10 @@ export class Bot {
       for (const q of this.others(v)) {
         if (q === p) continue;
         const has = (id: string) => Math.min(1, this.items.expected(q, (x) => x === id));
-        const onAtt = this.pAlly(q) * (1 - this.b!.pSame(q, p));
-        const onDef = this.b!.pSame(q, p) * (1 - this.pAlly(q));
+        const br = this.bribeOf(q, v);
+        const pb = br && (br.briber === this.id || br.briber === p) ? br.p : 0;
+        const onAtt = (1 - pb) * this.pAlly(q) * (1 - this.b!.pSame(q, p)) + (br?.briber === this.id ? pb : 0);
+        const onDef = (1 - pb) * this.b!.pSame(q, p) * (1 - this.pAlly(q)) + (br?.briber === p ? pb : 0);
         sup += onAtt * (has('throwing_knives') + has('net')) - onDef * (has('whip') + has('net'));
         // Открытый Телохранитель поддержки — многоразовые +1 своей стороне (автор, партия 65).
         if (this.theirProf(q, v) === 'bodyguard') sup += onAtt - onDef;
