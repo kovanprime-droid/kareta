@@ -66,6 +66,7 @@ const ALLY_ITEMS = false;
 const TRIO = new Set(['priest', 'doctor', 'poison_mixer']);
 const BAD = new Set(['black_pearl', 'corrosion', 'shackles', 'contract', 'broken_mirror']);
 const RETURNS = new Set(['rum', 'weather_vane', 'shotgun', 'net']);
+const POLITE_ASK = new Set(['monocle', 'privilege', 'hammer', 'compass', 'mirror', 'brick']);
 const LOOT_MINOR = new Set(['coat', 'compass', 'casket']);
 const LOOT_COMBAT = new Set(['dagger', 'gloves', 'poison_ring', 'shotgun', 'weather_vane', 'rum', 'net']);
 const SUPPORT_ITEMS = new Set(['throwing_knives', 'net', 'whip']);
@@ -697,6 +698,14 @@ export class Bot {
     return null;
   }
 
+  /** Плохая карта, мешающая мне объявить победу: у меня 2+ наших победных предмета. */
+  private junkForAlly(v: PlayerView): Card | null {
+    const hand = v.me!.hand;
+    const raw = hand.filter((c) => VICTORY[c.id] === this.myOrg || (BAGS[c.id] === this.myOrg && v.deckCount === 0)).length;
+    if (raw < 2) return null;
+    return hand.find((c) => c.id === 'black_pearl') ?? hand.find((c) => c.id === 'corrosion') ?? null;
+  }
+
   /** Сколько у меня засчитываемых победных предметов своей организации. */
   private myItemCount(v: PlayerView): number {
     const hand = v.me!.hand;
@@ -1047,6 +1056,8 @@ export class Bot {
   decide(v: PlayerView): Action | null {
     this.deferred = false;
     this.observe(v);
+    // Мои карты ни у кого больше нет.
+    if (v.me) this.items.holding(this.id, v.me.hand.map((c) => c.id));
     const pr = v.prompt;
     if (!pr || !pr.mine || !v.me || v.status !== 'playing') return null;
     const priv: any = pr.private ?? {};
@@ -1160,6 +1171,13 @@ export class Bot {
     if (this.early() && v.deckCount > 0) {
       const early = this.earlyTurn(v, main);
       if (early) return early;
+    }
+    // Автор (партия 72): у меня наши победные предметы и Коррозия или Жемчужина — быстрее отдать плохое союзнику
+    // и объявить победу самому. Противнику не отдаю: вернётся и помешает объявить.
+    const junk = main.includes('trade') ? this.junkForAlly(v) : null;
+    if (junk) {
+      const ally = this.others(v).filter((p) => this.pAlly(p) > 0.85).sort((a, b) => this.pAlly(b) - this.pAlly(a))[0];
+      if (ally) options.push({ a: { type: 'trade', partner: ally, uid: junk.uid }, score: 45 });
     }
     // Автор (партия 64): Кандалы. Я сильный атакующий — передаю их уверенному союзнику; иначе — сильному атакующему противнику,
     // чтобы его остановить (это важнее Сумки союзнику).
@@ -1568,6 +1586,7 @@ export class Bot {
     // Лучший обмен с уверенным союзником картой, которую ему не вредно получить.
     let bestAlly: { a: Action; score: number } | null = null;
     const hasBag = v.deckCount > 0 && hand.some((c) => BAGS[c.id]);
+    const politeUids = new Set<string>();
     for (const p of this.others(v)) {
       const pA = this.pAlly(p);
       const refused = this.refusals.get(p) ?? 0;
@@ -1589,6 +1608,13 @@ export class Bot {
             if (pA < 0.3) s += BAGS[c.id] === this.myOrg ? 25 : 10;
             else s -= 10;
           }
+        }
+        // Правило вежливости, просьба (автор, партия 72): у нашей команды нет Сумок, у противника есть —
+        // предлагаю ему не очень плохую карту (Монокль, Грамоту, Молот…), в ответ он отдаёт Сумку.
+        const polite = POLITE_ASK.has(c.id) && v.deckCount >= 5 && pA < 0.3 && this.teamBags(v) < 0.3 && this.items.expected(p, (x) => !!BAGS[x]) >= 0.5;
+        if (polite) {
+          s += 9;
+          politeUids.add(`${p}:${c.uid}`);
         }
         // Куртка: сменить свою слабую или использованную профессию; Чётки — помочь в этом союзнику.
         // Есть Сумка — сначала Сумка; нет — смена профессии важнее прочих обменов (автор, партия 27).
@@ -1612,7 +1638,7 @@ export class Bot {
         // Талмуд: закрыть свою использованную сильную профессию, поменявшись с союзником.
         // Великая троица в команде должна работать (автор): использовал — Талмудом отдаю её союзнику свежей.
         // Противник скорее откажет.
-        const pAccept = BAD.has(c.id) ? 1 : Math.max(0.15, pA + 0.3 * (1 - pA) - 0.25 * refused);
+        const pAccept = BAD.has(c.id) || polite ? 1 : Math.max(0.15, pA + 0.3 * (1 - pA) - 0.25 * refused);
         s = s * pAccept;
         const k = `${p}:${c.id}`;
         s -= 1.5 * (this.offered.get(k) ?? 0);
@@ -1628,8 +1654,9 @@ export class Bot {
         .sort((a, b) => this.pAlly(b) - this.pAlly(a))[0];
       if (cand) return { a: { type: 'trade', partner: cand, uid: mono.uid }, score: Math.max(best?.score ?? 0, 2) };
     }
-    // Правило автора: обмен с союзником важнее, чем сбросить плохую карту противнику.
-    if (bestAlly && best && best !== bestAlly && bestAlly.score > -2) {
+    // Правило автора: обмен с союзником важнее, чем сбросить плохую карту противнику. Просьба о Сумке по вежливости — не сброс.
+    const bt = best?.a as any;
+    if (bestAlly && best && best !== bestAlly && bestAlly.score > -2 && !politeUids.has(`${bt.partner}:${bt.uid}`)) {
       const b = best.a as Extract<Action, { type: 'trade' }>;
       const bc = hand.find((x) => x.uid === b.uid)!;
       // Автор (партия 37): обмен с союзником гораздо важнее, чем совать плохую карту противнику —
@@ -1738,7 +1765,15 @@ export class Bot {
     const pA = this.pAlly(from);
     const handById = new Map(v.me!.hand.map((c) => [c.uid, c]));
     const mine = this.myItemCount(v);
-    void mine;
+    // Автор (партия 72): я собрал наши победные предметы — Коррозию и Жемчужину отдаю союзнику, чтобы объявить самому.
+    // Правило вежливости, ответ (автор, партия 72): противник предложил не плохую карту, а у нашей команды обе Сумки —
+    // отдаю ему Сумку, лучше со своим победным предметом.
+    if (v.deckCount >= 5 && pA < 0.3 && priv.count === 1 && !BAD.has(offered.id) && offered.id !== 'bribe' && this.teamBags(v) >= 2) {
+      const bags = legal.filter((uid) => BAGS[handById.get(uid)!.id]).sort((a, b) => Number(BAGS[handById.get(b)!.id] === this.myOrg) - Number(BAGS[handById.get(a)!.id] === this.myOrg));
+      if (bags.length) return { type: 'respond', uids: [bags[0]] };
+    }
+    const junk = pA > 0.85 ? this.junkForAlly(v) : null;
+    if (junk && legal.includes(junk.uid) && priv.count === 1) return { type: 'respond', uids: [junk.uid] };
     // Ответ: самые выгодные для команды карты.
     // Взятку союзнику в ответ не отдаём совсем (решение автора от 10.12).
     const hasBag = v.deckCount > 0 && legal.some((uid) => BAGS[handById.get(uid)!.id]);
@@ -2165,6 +2200,20 @@ export class Bot {
     const pl: PlayerId = pub.player;
     const prof: string = pub.profession;
     if (this.pAlly(pl) > 0.35) return { type: 'ok' };
+    // Автор (партия 72): в стычке Ромом всегда поддерживаю свою сторону против Головореза, Телохранителя,
+    // Великого мастера, Гипнотизёра и Предводителя противника. И против любой другой профессии, если без Рома проиграем.
+    const c: any = v.combat;
+    if (c && pl !== this.id) {
+      const want = this.wantedSide(c);
+      const sideOf = (p: PlayerId) => (p === c.attacker ? 'att' : p === c.defender ? 'def' : (c.supporters ?? []).find((x: any) => x.p === p)?.side);
+      const theirs = sideOf(pl);
+      if (want && theirs && theirs !== want) {
+        if (['thug', 'bodyguard', 'grand_master', 'hypnotist', 'leader'].includes(prof)) return { type: 'playItem', uid: rum.uid };
+        const t = c.totals ?? { att: 0, def: 0 };
+        const ahead = t[want] >= t[want === 'att' ? 'def' : 'att'];
+        if (ahead && ['duelist', 'illusionist', 'poison_mixer', 'doctor', 'priest'].includes(prof)) return { type: 'playItem', uid: rum.uid };
+      }
+    }
     const harmful: Record<string, number> = {
       poison_mixer: 3, doctor: 2, priest: 2, hypnotist: 2, leader: 2, duelist: 2, thug: 1, grand_master: 1, bodyguard: 1,
       thief: 2, spy: 1.5, strategist: 2, philosopher: 1.5, revolutionary: 1.5, diplomat: 2, marauder: 1.5, reseller: 1.5,

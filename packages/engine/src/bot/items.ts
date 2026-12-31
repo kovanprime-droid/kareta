@@ -1,5 +1,9 @@
 // Учёт карт у других игроков: что бот достоверно видел или сам отдал, и насколько это ещё верно.
+import { LUGGAGE } from '../data';
 import type { PlayerId } from '../types';
+
+/** Карты в одном экземпляре (почти все предметы): увидел у одного — у остальных её нет (автор, партия 72). */
+const UNIQUE = new Set(LUGGAGE.filter((c: any) => (c.count ?? 1) === 1).map((c) => c.id));
 
 interface Known {
   id: string;
@@ -18,12 +22,36 @@ export class ItemTracker {
 
   /** Видел всю руку игрока. */
   see(pid: PlayerId, cards: string[]): void {
+    for (const id of cards) this.elsewhere(pid, id);
     this.known.set(pid, cards.map((id) => ({ id, p: 1 })));
   }
 
   /** Игрок точно получил карту. */
   gained(pid: PlayerId, id: string): void {
+    this.elsewhere(pid, id);
     this.list(pid).push({ id, p: 1 });
+  }
+
+  /** pid держит эти карты (например, я сам): у остальных их нет. */
+  holding(pid: PlayerId, ids: string[]): void {
+    for (const id of ids) {
+      if (!UNIQUE.has(id)) continue;
+      for (const [q, l] of this.known) if (q !== pid && l.some((k) => k.id === id)) this.known.set(q, l.filter((k) => k.id !== id));
+    }
+  }
+
+  /** Единственная карта точно у pid: у остальных её больше нет. */
+  private elsewhere(pid: PlayerId, id: string): void {
+    if (!UNIQUE.has(id)) return;
+    for (const [q, l] of this.known) {
+      if (q === pid) {
+        // у самого держателя — не больше одной записи
+        const i = l.findIndex((k) => k.id === id);
+        if (i >= 0) l.splice(i, 1);
+        continue;
+      }
+      this.known.set(q, l.filter((k) => k.id !== id));
+    }
   }
 
   /** Игрок, возможно, получил карту (с вероятностью p). */
