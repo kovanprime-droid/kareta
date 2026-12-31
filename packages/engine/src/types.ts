@@ -135,7 +135,7 @@ export type Frame = FrameBase;
 // ---------- Действия игроков ----------
 
 export type Action =
-  | { type: 'ok' }
+  | { type: 'ok'; seen?: number }
   | { type: 'pass' }
   | { type: 'endTurn' }
   | { type: 'magister' }

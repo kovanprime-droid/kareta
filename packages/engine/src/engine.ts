@@ -119,6 +119,9 @@ export function applyAction(state: GameState, pid: PlayerId, action: Action): Ap
     check(s.status === 'playing', 'Партия окончена');
     check(s.prompt !== null, 'Сейчас не ждём действий');
     check(s.prompt.players.includes(pid), 'Сейчас не ваше решение');
+    // «Ок»/«Пас», нажатый до того, как окно обновилось (на стол лёг новый предмет), не засчитываем:
+    // игрок ещё не видел изменения (партия 72: пас пришёл через 0,3 с после Хлыста).
+    if (action.type === 'ok' && typeof action.seen === 'number' && action.seen !== s.prompt.timerId) return { ok: true, state };
     if (action.type === 'imitate') {
       check(!pendingImitator(s), 'Копия уже выбрана');
       startImitate(s, pid, action.target);

@@ -138,7 +138,7 @@ function PromptInner({ g, nm, send }: { g: PlayerView; nm: (id: string) => strin
         <div>
           <p>Вас атакуют. Можно сыграть Священника до выбора поддержки.</p>
           {priv.priest && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Священника</button>}{' '}
-          <OkButton onClick={() => ctx.act({ type: 'ok' })} />
+          <OkButton onClick={() => ctx.act({ type: 'ok', seen: ctx.g.prompt?.timerId })} />
         </div>
       );
     case 'tieClairvoyant':
@@ -147,7 +147,7 @@ function PromptInner({ g, nm, send }: { g: PlayerView; nm: (id: string) => strin
           <p>Ничья: вы возьмёте верхнюю карту багажа.{priv.clairvoyant ? ' Перед этим можно сыграть Провидца.' : ''}</p>
           <div className="row okrow">
             {priv.clairvoyant && <button onClick={() => ctx.act({ type: 'playProfession' })}>Сыграть Провидца</button>}{' '}
-            <OkButton onClick={() => ctx.act({ type: 'ok' })} />
+            <OkButton onClick={() => ctx.act({ type: 'ok', seen: ctx.g.prompt?.timerId })} />
           </div>
         </div>
       );
@@ -609,7 +609,7 @@ function Window({ g, nm, act, priv }: Ctx & { priv: Any }) {
       <div className="row okrow">
         <OkButton
           label={(g.prompt?.public as Any)?.window === 'combat' ? 'ПАС' : undefined}
-          onClick={() => act({ type: 'ok' })}
+          onClick={() => act({ type: 'ok', seen: g.prompt?.timerId })}
         />
       </div>
     </div>
